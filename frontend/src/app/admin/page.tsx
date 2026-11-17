@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { useUser } from "@/components/AppShell";
+import { statusLabel, statusTone } from "@/components/ImportReport";
 import { Badge, Button, Card, ErrorNote, inputClass, LinkButton, PageHeader, Spinner } from "@/components/ui";
 import { api, fmtDateTime } from "@/lib/api";
 
@@ -58,7 +59,7 @@ export default function AdminOverview() {
               <li key={j.id}>
                 <Link href={`/admin/imports/${j.id}`} className="-mx-2 flex items-center justify-between rounded px-2 py-2 hover:bg-slate-50">
                   <span>{j.file_name} <span className="text-slate-400">({j.type})</span></span>
-                  <span className="flex items-center gap-3"><Badge>{j.status}</Badge><span className="text-xs text-slate-400">{fmtDateTime(j.created_at)}</span></span>
+                  <span className="flex items-center gap-3"><Badge tone={statusTone(j.status)}>{statusLabel(j.status)}</Badge><span className="text-xs text-slate-400">{fmtDateTime(j.created_at)}</span></span>
                 </Link>
               </li>
             ))}
