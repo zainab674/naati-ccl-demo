@@ -70,12 +70,12 @@ function PerformanceSummary({ d }: { d: Dashboard }) {
       <h2 className="text-xl font-semibold">Performance Summary</h2>
       <p className="text-sm text-slate-500">Your recent mock test results and dialogue practice performance. Estimated scores, not official NAATI results.</p>
       <div className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_.85fr_1fr]">
-        <div className="flex min-h-48 flex-col justify-between rounded-xl bg-brand-900 p-6 text-white">
+        <div className="flex min-h-48 flex-col justify-between rounded-xl bg-brand-600 p-6 text-white">
           <div>Total Average Score</div>
-          <div><strong className="text-5xl tabular-nums">{p.total_average ?? "–"}</strong> <span className="text-2xl text-brand-200">/ {d.mock_max}</span></div>
+          <div><strong className="text-5xl tabular-nums">{p.total_average ?? "–"}</strong> <span className="text-2xl text-white/80">/ {d.mock_max}</span></div>
           <div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full bg-brand-300" style={{ width: `${p.total_average === null ? 0 : (100 * p.total_average) / d.mock_max}%` }} /></div>
-            <div className="mt-2 text-xs text-brand-100">{p.mocks_counted ? `Average of last ${p.mocks_counted} mock test${p.mocks_counted === 1 ? "" : "s"}` : "No mock tests yet"}</div>
+            <div className="h-2 overflow-hidden rounded-full bg-white/20"><div className="h-full bg-white" style={{ width: `${p.total_average === null ? 0 : (100 * p.total_average) / d.mock_max}%` }} /></div>
+            <div className="mt-2 text-xs text-white/85">{p.mocks_counted ? `Average of last ${p.mocks_counted} mock test${p.mocks_counted === 1 ? "" : "s"}` : "No mock tests yet"}</div>
           </div>
         </div>
         <div className="grid gap-3">

@@ -78,7 +78,7 @@ def package_hls(src_audio: Path, out_dir: Path, append_chime: bool = True) -> fl
 
 def waveform_png(src_audio: Path, out: Path, width: int = 1200, height: int = 160) -> None:
     run_ffmpeg(["-i", str(src_audio), "-filter_complex",
-                f"aformat=channel_layouts=mono,showwavespic=s={width}x{height}:colors=0x1f6778",
+                f"aformat=channel_layouts=mono,showwavespic=s={width}x{height}:colors=0xd6303c",
                 "-frames:v", "1", str(out)])
 
 

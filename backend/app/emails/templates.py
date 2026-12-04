@@ -4,7 +4,7 @@ The platform name and brand colour come from the admin theme (render() sets them
 from contextvars import ContextVar
 from html import escape
 
-_brand: ContextVar[tuple[str, str]] = ContextVar("brand", default=("Benchmark Education", "#1f6778"))
+_brand: ContextVar[tuple[str, str]] = ContextVar("brand", default=("Benchmark Education", "#d6303c"))
 
 
 class _Brand(str):
@@ -148,7 +148,7 @@ TEMPLATES["test"] = _test
 def render(name: str, context: dict, brand: str | None = None, color: str | None = None) -> tuple[str, str, str]:
     if name not in TEMPLATES:
         raise KeyError(f"Unknown email template {name}")
-    token = _brand.set((brand or "Benchmark Education", color or "#1f6778"))
+    token = _brand.set((brand or "Benchmark Education", color or "#d6303c"))
     try:
         return TEMPLATES[name](context)
     finally:

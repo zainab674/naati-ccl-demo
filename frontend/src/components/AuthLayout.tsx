@@ -7,18 +7,18 @@ import { Logo } from "./Logo";
 export default function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="hidden flex-col justify-between bg-brand-950 p-12 text-white lg:flex">
+      <div className="hidden flex-col justify-between bg-brand-600 p-12 text-white lg:flex">
         <Link href="/"><Logo light /></Link>
         <div className="max-w-md">
-          <h1 className="text-4xl font-semibold leading-tight tracking-tight">Practise the CCL the way you&apos;ll sit it.</h1>
-          <p className="mt-4 text-brand-100/80">CCL dialogues in English and your language, segment by segment, with feedback on every deduction.</p>
-          <ul className="mt-10 space-y-4 text-sm text-brand-100">
-            <li className="flex gap-3"><Headphones className="size-5 shrink-0 text-brand-300" /> The same flow as the NAATI practice test.</li>
-            <li className="flex gap-3"><Mic className="size-5 shrink-0 text-brand-300" /> Record your interpretation after the chime.</li>
-            <li className="flex gap-3"><ShieldCheck className="size-5 shrink-0 text-brand-300" /> Estimated score out of 90 against the pass rules.</li>
+          <h1 className="text-4xl font-bold leading-tight tracking-tight">Practise the CCL the way you&apos;ll sit it.</h1>
+          <p className="mt-4 text-white/90">CCL dialogues in English and your language, segment by segment, with feedback on every deduction.</p>
+          <ul className="mt-10 space-y-4 text-sm text-white">
+            <li className="flex gap-3"><Headphones className="size-5 shrink-0 text-white" /> The same flow as the NAATI practice test.</li>
+            <li className="flex gap-3"><Mic className="size-5 shrink-0 text-white" /> Record your interpretation after the chime.</li>
+            <li className="flex gap-3"><ShieldCheck className="size-5 shrink-0 text-white" /> Estimated score out of 90 against the pass rules.</li>
           </ul>
         </div>
-        <p className="text-xs text-brand-200/60">Scores are estimates to guide your practice, not official NAATI results.</p>
+        <p className="text-xs text-white/75">Scores are estimates to guide your practice, not official NAATI results.</p>
       </div>
 
       <div className="flex items-center justify-center p-6">

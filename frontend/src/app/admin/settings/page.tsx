@@ -14,7 +14,7 @@ type EmailData = { provider: string; email_from: string; reply_to: string; smtp_
 type Msg = { ok: boolean; text: string } | null;
 
 const PRESETS = [
-  { name: "Teal", color: "#1f6778" }, { name: "Blue", color: "#1d4ed8" }, { name: "Indigo", color: "#4338ca" },
+  { name: "Benchmark red", color: "#d6303c" }, { name: "Teal", color: "#1f6778" }, { name: "Blue", color: "#1d4ed8" }, { name: "Indigo", color: "#4338ca" },
   { name: "Purple", color: "#6d28d9" }, { name: "Green", color: "#15803d" }, { name: "Red", color: "#b91c1c" },
   { name: "Orange", color: "#c2410c" }, { name: "Slate", color: "#334155" },
 ];
@@ -61,7 +61,7 @@ export default function SettingsPage() {
 
 function ThemeTab() {
   const [t, setT] = useState<ThemeData | null>(null);
-  const [color, setColor] = useState("#1f6778");
+  const [color, setColor] = useState("#d6303c");
   const [name, setName] = useState("");
   const [tagline, setTagline] = useState("");
   const [busy, setBusy] = useState("");
@@ -107,7 +107,7 @@ function ThemeTab() {
             ))}
           </div>
           <div className="mt-3 flex items-center gap-3">
-            <input type="color" value={ok ? color : "#1f6778"} onChange={(e) => setColor(e.target.value)} className="h-10 w-14 cursor-pointer rounded border border-slate-200 bg-white p-1" aria-label="Pick a colour" />
+            <input type="color" value={ok ? color : "#d6303c"} onChange={(e) => setColor(e.target.value)} className="h-10 w-14 cursor-pointer rounded border border-slate-200 bg-white p-1" aria-label="Pick a colour" />
             <input value={color} onChange={(e) => setColor(e.target.value.trim())} className={cx(inputClass, "mt-0 !w-32 font-mono")} aria-label="Colour code" />
             {ok && <span className={cx("text-xs", tooLight ? "text-rose-600" : "text-slate-500")}>Contrast with white text {ratio.toFixed(1)}:1{tooLight ? ` (needs ${t.min_contrast}:1, choose a darker shade)` : ""}</span>}
           </div>

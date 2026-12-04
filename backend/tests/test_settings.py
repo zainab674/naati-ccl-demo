@@ -13,8 +13,8 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 
 def test_default_theme_is_the_current_look(client):
     t = client.get("/api/public/theme").json()
-    assert t["brand_color"] == "#1f6778" and t["name"] == "Benchmark Education" and t["logo_url"] is None
-    assert t["palette"]["600"] == "#1f6778" and t["palette"]["50"] == "#eef7f8"  # matches globals.css
+    assert t["brand_color"] == "#d6303c" and t["name"] == "Benchmark Education" and t["logo_url"] is None
+    assert t["palette"]["600"] == "#d6303c" and t["palette"]["50"] == "#fcf1f1"  # matches globals.css
 
 
 def test_admin_changes_colour_and_name(admin_client):

@@ -46,49 +46,48 @@ export function FeedbackPreview() {
 
   return (
     <figure ref={ref} aria-label="Example of segment feedback" className="relative">
-      <div aria-hidden className="absolute -inset-10 -z-10 rounded-[3rem] bg-[radial-gradient(55%_55%_at_60%_35%,color-mix(in_oklab,var(--color-brand-400)_40%,transparent),transparent)] blur-xl" />
-      <div className="overflow-hidden rounded-3xl bg-white/[0.06] text-white shadow-[0_40px_100px_-40px_rgb(0_0_0/0.8)] ring-1 ring-white/15 backdrop-blur-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+      <div className="overflow-hidden rounded-lg bg-white text-ink shadow-[0_20px_50px_-25px_rgb(0_0_0/0.35)] ring-1 ring-slate-200">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <span className="rounded-md bg-brand-300/15 px-2 py-0.5 text-xs font-semibold text-brand-200 ring-1 ring-brand-300/30">Segment 4</span>
-            <span className="text-xs text-brand-100/60">Sample answer</span>
+            <span className="rounded-md bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white">Segment 4</span>
+            <span className="text-xs text-slate-500">Sample answer</span>
           </div>
-          <span className="rounded-md bg-amber-300/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200 ring-1 ring-amber-300/30">Example</span>
+          <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Example</span>
         </div>
 
         <motion.div className="space-y-4 px-5 py-5" initial={false} animate={state}>
-          <motion.p variants={step(0)} className="text-[15px] leading-relaxed text-white/90">
+          <motion.p variants={step(0)} className="text-[15px] leading-relaxed text-slate-800">
             &ldquo;Your appointment is on Tuesday at 10:30 in the morning.&rdquo;
           </motion.p>
 
-          <ul className="divide-y divide-white/10 overflow-hidden rounded-2xl ring-1 ring-white/10">
+          <ul className="divide-y divide-slate-200 overflow-hidden rounded-md ring-1 ring-slate-200">
             {ROWS.map((r, i) => (
-              <motion.li key={r.label} variants={step(i + 1)} className={cx("relative flex items-start gap-3 px-4 py-3", !r.ok && "bg-rose-500/10")}>
+              <motion.li key={r.label} variants={step(i + 1)} className={cx("relative flex items-start gap-3 px-4 py-3", !r.ok && "bg-rose-50")}>
                 {!r.ok && !reduce && (
-                  <motion.span aria-hidden className="absolute inset-0 ring-2 ring-inset ring-rose-400/60"
+                  <motion.span aria-hidden className="absolute inset-0 ring-2 ring-inset ring-rose-400/70"
                     initial={{ opacity: 0 }} animate={inView ? { opacity: [0, 1, 0] } : undefined}
                     transition={{ delay: 1.0, duration: 1.2, ease: "easeOut" }} />
                 )}
                 {r.ok
-                  ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-300" />
-                  : <CircleX className="mt-0.5 size-4 shrink-0 text-rose-300" />}
+                  ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                  : <CircleX className="mt-0.5 size-4 shrink-0 text-rose-600" />}
                 <div className="min-w-0 flex-1 text-sm">
                   <div className="flex flex-wrap items-baseline gap-x-2">
-                    <span className={cx("text-xs font-semibold", r.ok ? "text-white/40" : "text-rose-300")}>{r.label}</span>
-                    <span className="font-medium text-white">{r.text}</span>
+                    <span className={cx("text-xs font-semibold", r.ok ? "text-slate-400" : "text-rose-600")}>{r.label}</span>
+                    <span className="font-medium text-ink">{r.text}</span>
                   </div>
-                  <div className="mt-0.5 text-white/55">You said: <bdi lang="fil" className={cx(!r.ok && "text-rose-300 line-through decoration-rose-300/50")}>{r.said}</bdi></div>
-                  {r.fix && <div className="mt-0.5 text-emerald-300">Suggested: <bdi lang="fil">{r.fix}</bdi></div>}
+                  <div className="mt-0.5 text-slate-500">You said: <bdi lang="fil" className={cx(!r.ok && "text-rose-600 line-through decoration-rose-400/60")}>{r.said}</bdi></div>
+                  {r.fix && <div className="mt-0.5 text-emerald-700">Suggested: <bdi lang="fil">{r.fix}</bdi></div>}
                 </div>
-                <span className={cx("text-sm font-semibold tabular-nums", r.ded ? "text-rose-300" : "text-white/25")}>{r.ded ?? "0"}</span>
+                <span className={cx("text-sm font-semibold tabular-nums", r.ded ? "text-rose-600" : "text-slate-300")}>{r.ded ?? "0"}</span>
               </motion.li>
             ))}
           </ul>
 
-          <motion.div variants={step(4)} className="rounded-2xl bg-white/[0.04] px-4 py-3 ring-1 ring-white/10">
+          <motion.div variants={step(4)} className="rounded-md bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="flex items-center gap-2 font-medium text-white"><Timer className="size-4 text-amber-300" />Started after 6.2 s</span>
-              <span className="font-semibold tabular-nums text-rose-300">−0.5</span>
+              <span className="flex items-center gap-2 font-medium text-ink"><Timer className="size-4 text-amber-600" />Started after 6.2 s</span>
+              <span className="font-semibold tabular-nums text-rose-600">−0.5</span>
             </div>
             <div aria-hidden className="relative mt-3 flex h-7 items-end gap-[3px]">
               {!reduce && (
@@ -96,12 +95,12 @@ export function FeedbackPreview() {
                   initial={{ x: "26%", opacity: 0 }}
                   animate={inView ? { x: ["26%", "100%"], opacity: [0, 1, 1, 0] } : undefined}
                   transition={{ delay: 1.6, duration: 3.4, ease: "easeInOut", repeat: Infinity, repeatDelay: 0.8 }}>
-                  <span className="block h-full w-0.5 rounded-full bg-white shadow-[0_0_10px_white]" />
+                  <span className="block h-full w-0.5 rounded-full bg-ink" />
                 </motion.div>
               )}
-              <div className="mr-1 h-full w-[26%] rounded-sm border border-dashed border-amber-300/50 bg-amber-300/10" />
+              <div className="mr-1 h-full w-[26%] rounded-sm border border-dashed border-amber-400 bg-amber-50" />
               {BARS.map((h, i) => (
-                <motion.span key={i} className="max-w-2 flex-1 origin-bottom rounded-full bg-gradient-to-t from-brand-400 to-brand-200"
+                <motion.span key={i} className="max-w-2 flex-1 origin-bottom rounded-full bg-gradient-to-t from-brand-600 to-brand-300"
                   style={{ height: `${h * 10}%` }}
                   initial={false}
                   animate={reduce || !inView ? undefined : { scaleY: [0.2, 1] }}
@@ -111,8 +110,8 @@ export function FeedbackPreview() {
           </motion.div>
         </motion.div>
 
-        <div className="flex items-center justify-between border-t border-white/10 bg-gradient-to-r from-brand-600/40 to-brand-400/10 px-5 py-4">
-          <span className="text-sm text-brand-100/80">Segment deductions</span>
+        <div className="flex items-center justify-between border-t border-brand-700 bg-brand-600 px-5 py-4">
+          <span className="text-sm font-medium text-white/90">Segment deductions</span>
           <motion.span className="font-display text-xl font-semibold tabular-nums text-white">{totalText}</motion.span>
         </div>
       </div>

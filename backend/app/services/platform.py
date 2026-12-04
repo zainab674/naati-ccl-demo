@@ -49,10 +49,10 @@ def decrypt(token: str) -> str | None:
 
 # ------------------------------------------------------------------ theme
 
-DEFAULT_THEME = {"brand_color": "#1f6778", "name": "Benchmark Education", "tagline": "NAATI CCL PREP"}
-# The hand-tuned default palette (frontend/src/app/globals.css); other colours get a generated palette.
-DEFAULT_PALETTE = {50: "#eef7f8", 100: "#d5ecef", 200: "#aed9df", 300: "#7cbfc9", 400: "#479daa", 500: "#2b808f",
-                   600: "#1f6778", 700: "#1c5563", 800: "#1c4652", 900: "#1a3b45", 950: "#0c262e"}
+DEFAULT_THEME = {"brand_color": "#d6303c", "name": "Benchmark Education", "tagline": "NAATI CCL PREP"}
+# Benchmark Education red (edubenchmark.com). The default palette (frontend/src/app/globals.css); other colours get a generated palette.
+DEFAULT_PALETTE = {50: "#fcf1f1", 100: "#f9e0e2", 200: "#f3c1c4", 300: "#ea989e", 400: "#e16a73", 500: "#db4953",
+                   600: "#d6303c", 700: "#b62933", 800: "#96222a", 900: "#7c1c23", 950: "#511217"}
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 # Shade -> how much white (+) or black (-) to mix into the chosen colour, which is used as shade 600.
 MIX = {50: 0.93, 100: 0.85, 200: 0.70, 300: 0.50, 400: 0.28, 500: 0.12, 600: 0, 700: -0.15, 800: -0.30, 900: -0.42,

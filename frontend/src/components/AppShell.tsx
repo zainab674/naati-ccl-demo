@@ -81,7 +81,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
     return (
       <Link key={item.href} href={item.href} onClick={() => setOpen(false)} aria-current={isActive(item.href) ? "page" : undefined}
         className={cx("flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors", sub && "pl-9",
-          isActive(item.href) ? "bg-white/10 font-medium text-white" : "text-brand-100/80 hover:bg-white/5 hover:text-white")}>
+          isActive(item.href) ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
         <Icon className="size-4 shrink-0" />
         <span className="flex-1">{item.label}</span>
       </Link>
@@ -94,7 +94,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   };
 
   const sidebar = (
-    <nav className="flex h-full flex-col bg-brand-950 px-3 py-5">
+    <nav className="flex h-full flex-col bg-[#212121] px-3 py-5">
       <div className="px-2 pb-6"><Link href="/"><Logo light /></Link></div>
       <div className="flex-1 space-y-0.5">
         {nav.map((item) => {
@@ -107,17 +107,17 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-white hover:bg-white/5">
                 <GroupIcon className="size-4 shrink-0" />
                 <span className="flex-1">{item.label}</span>
-                <ChevronDown className={cx("size-4 shrink-0 text-brand-200 transition-transform", folded && "-rotate-90")} />
+                <ChevronDown className={cx("size-4 shrink-0 text-slate-400 transition-transform", folded && "-rotate-90")} />
               </button>
               {!folded && <div className="mt-0.5 space-y-0.5">
                 {item.items.map((sub) => {
                   if ("href" in sub) return navLink(sub, true);
                   const SubIcon = sub.icon;
                   return (
-                    <div key={sub.label} className="flex items-center gap-3 rounded-lg px-3 py-2 pl-9 text-sm text-brand-100/50">
+                    <div key={sub.label} className="flex items-center gap-3 rounded-lg px-3 py-2 pl-9 text-sm text-slate-500">
                       <SubIcon className="size-4 shrink-0" />
                       <span className="flex-1">{sub.label}</span>
-                      <span className="rounded-full border border-white/20 px-1.5 py-0.5 text-[10px] leading-none text-brand-100/70">Soon</span>
+                      <span className="rounded-full border border-white/20 px-1.5 py-0.5 text-[10px] leading-none text-slate-400">Soon</span>
                     </div>
                   );
                 })}
@@ -128,10 +128,10 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
       </div>
       <div className="space-y-0.5 border-t border-white/10 pt-3">
         <Link href="/account" onClick={() => setOpen(false)} className={cx("flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-          isActive("/account") ? "bg-white/10 font-medium text-white" : "text-brand-100/80 hover:bg-white/5 hover:text-white")}>
+          isActive("/account") ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
           <Settings className="size-4 shrink-0" /> Account and Billing
         </Link>
-        <button onClick={logout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-brand-100/80 hover:bg-white/5 hover:text-white">
+        <button onClick={logout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-white/5 hover:text-white">
           <LogOut className="size-4 shrink-0" /> Sign Out
         </button>
       </div>
