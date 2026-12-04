@@ -25,7 +25,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const css = paletteCss(theme.palette);
   return (
     <html lang="en" className={`${inter.variable} ${geist.variable} ${playfair.variable} h-full antialiased`}>
-      <head>{css && <style id="brand-theme">{css}</style>}</head>
+      {/* Not `css && ...`: an empty string would render a text node in <head>, break hydration and drop the CSS. */}
+      <head>{css ? <style id="brand-theme">{css}</style> : null}</head>
       <body className="min-h-full font-sans"><ThemeProvider theme={theme}>{children}</ThemeProvider></body>
     </html>
   );

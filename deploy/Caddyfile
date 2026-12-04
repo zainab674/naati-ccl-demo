@@ -1,6 +1,7 @@
 # Automatic HTTPS (Let's Encrypt) for $DOMAIN. /api/* goes straight to FastAPI, everything else to Next.js.
+# CADDY_GLOBAL is "email <ACME_EMAIL>" when ACME_EMAIL is set, else empty (Let's Encrypt works without an email).
 {
-	email {$ACME_EMAIL}
+	{$CADDY_GLOBAL}
 }
 
 {$DOMAIN} {
