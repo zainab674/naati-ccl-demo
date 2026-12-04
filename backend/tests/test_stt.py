@@ -74,6 +74,41 @@ def test_groq_request_shape(groq_settings, monkeypatch, tmp_path):
     assert "groq.com" in captured["base_url"] and t.words
 
 
+@pytest.fixture
+def openai_settings():
+    s = get_settings()
+    saved = (s.stt_provider, s.groq_api_key, s.openai_api_key)
+    s.stt_provider, s.groq_api_key, s.openai_api_key = "auto", "", "sk-test"
+    yield s
+    s.stt_provider, s.groq_api_key, s.openai_api_key = saved
+
+
+def test_openai_stt_request_shape(openai_settings, monkeypatch, tmp_path):
+    import openai
+
+    captured = {}
+
+    class FakeTranscriptions:
+        def create(self, **kwargs):
+            captured.update(kwargs)
+            return type("R", (), {"model_dump": lambda self: VERBOSE})()
+
+    class FakeClient:
+        def __init__(self, **kw):
+            captured["base_url"], captured["api_key"] = kw["base_url"], kw["api_key"]
+            self.audio = type("A", (), {"transcriptions": FakeTranscriptions()})()
+
+    monkeypatch.setattr(openai, "OpenAI", FakeClient)
+    audio = tmp_path / "a.flac"
+    audio.write_bytes(b"fLaC")
+    provider = stt.get_stt()  # auto picks OpenAI when only the OpenAI key is set
+    assert isinstance(provider, stt.OpenAIProvider) and provider.model_name() == "whisper-1"
+    t = provider.transcribe(audio, "tl")
+    assert captured["model"] == "whisper-1" and captured["base_url"] is None and captured["api_key"] == "sk-test"
+    assert captured["timestamp_granularities"] == ["word", "segment"]
+    assert t.provider == "openai" and t.model == "whisper-1" and t.words
+
+
 def test_mock_provider():
     t = stt.MockProvider("one two three").transcribe(None, "tl")
     assert t.provider == "mock" and t.words[0]["start"] == 1.0 and len(t.words) == 3

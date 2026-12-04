@@ -41,15 +41,30 @@ class STTProvider:
     def transcribe(self, audio: Path, language: str | None, prompt: str = "") -> Transcript:
         raise NotImplementedError
 
+    def model_name(self) -> str:
+        return "mock"
+
 
 class GroqProvider(STTProvider):
+    """Whisper over an OpenAI-compatible API. Groq by default; OpenAIProvider reuses it with OpenAI's endpoint."""
     name = "groq"
+    label = "Groq"
+    base_url: str | None = "https://api.groq.com/openai/v1"
+
+    def _api_key(self) -> str:
+        return get_settings().groq_api_key
+
+    def _models(self) -> tuple[str, str]:
+        s = get_settings()
+        return s.stt_model, s.stt_fallback_model
+
+    def model_name(self) -> str:
+        return self._models()[0]
 
     def _call(self, model: str, audio: Path, language: str | None, prompt: str) -> Transcript:
         import openai
 
-        client = openai.OpenAI(api_key=get_settings().groq_api_key, base_url="https://api.groq.com/openai/v1",
-                               max_retries=1, timeout=120)
+        client = openai.OpenAI(api_key=self._api_key(), base_url=self.base_url, max_retries=1, timeout=120)
         kwargs = {"model": model, "response_format": "verbose_json", "timestamp_granularities": ["word", "segment"],
                   "temperature": 0}
         if language:
@@ -60,23 +75,38 @@ class GroqProvider(STTProvider):
             with audio.open("rb") as f:
                 result = client.audio.transcriptions.create(file=(audio.name, f), **kwargs)
         except openai.RateLimitError as e:
-            raise STTError(f"Groq rate limited: {e}") from e
+            raise STTError(f"{self.label} rate limited: {e}") from e
         except openai.APIStatusError as e:
-            raise STTError(f"Groq error {e.status_code}: {e.message}", retryable=e.status_code >= 500) from e
+            raise STTError(f"{self.label} error {e.status_code}: {e.message}", retryable=e.status_code >= 500) from e
         except openai.APIConnectionError as e:
-            raise STTError(f"Could not reach Groq: {e}") from e
+            raise STTError(f"Could not reach {self.label}: {e}") from e
         data = result.model_dump() if hasattr(result, "model_dump") else dict(result)
         return parse_verbose_json(data, self.name, model)
 
     def transcribe(self, audio, language, prompt=""):
-        s = get_settings()
+        model, fallback = self._models()
         try:
-            return self._call(s.stt_model, audio, language, prompt)
+            return self._call(model, audio, language, prompt)
         except STTError as e:
-            if not s.stt_fallback_model or s.stt_fallback_model == s.stt_model:
+            if not fallback or fallback == model:
                 raise
-            log.warning("STT model %s failed (%s); trying fallback %s", s.stt_model, e, s.stt_fallback_model)
-            return self._call(s.stt_fallback_model, audio, language, prompt)
+            log.warning("STT model %s failed (%s); trying fallback %s", model, e, fallback)
+            return self._call(fallback, audio, language, prompt)
+
+
+class OpenAIProvider(GroqProvider):
+    """OpenAI's hosted Whisper. Only whisper-1 returns word timestamps (verbose_json), which the timing checks need,
+    so the gpt-4o-transcribe models are not suitable here."""
+    name = "openai"
+    label = "OpenAI"
+    base_url = None
+
+    def _api_key(self) -> str:
+        return get_settings().openai_api_key
+
+    def _models(self) -> tuple[str, str]:
+        s = get_settings()
+        return s.openai_stt_model, s.openai_stt_fallback_model
 
 
 # Whisper's verbose_json reports a language name; store the ISO code we send as the hint (Language.stt_code).
@@ -120,4 +150,9 @@ class MockProvider(STTProvider):
 
 
 def get_stt(mock_text: str = "") -> STTProvider:
-    return GroqProvider() if get_settings().resolved_stt == "groq" else MockProvider(mock_text)
+    provider = get_settings().resolved_stt
+    if provider == "groq":
+        return GroqProvider()
+    if provider == "openai":
+        return OpenAIProvider()
+    return MockProvider(mock_text)

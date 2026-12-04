@@ -32,7 +32,7 @@ def transcribe_segment(db: Session, sa: SegmentAttempt, work_dir: Path | None = 
     provider = get_stt(mock_answer(sa))
     run = AIScoringRun(segment_attempt_id=sa.id, source_language_id=sa.source_language_id,
                        target_language_id=sa.target_language_id, kind="stt", provider=provider.name,
-                       model=get_settings().stt_model if provider.name == "groq" else "mock",
+                       model=provider.model_name(),
                        request_data={"language": target.stt_code or target.code, "audio_key": sa.audio_user,
                                      "bytes": len(raw)})
     db.add(run)

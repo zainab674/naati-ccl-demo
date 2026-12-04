@@ -54,10 +54,12 @@ class Settings(BaseSettings):
     content_image_max_mb: int = 4  # course and resource cover images
     scratch_dir: Path = BASE_DIR / "data" / "tmp"
 
-    stt_provider: str = "auto"  # groq | mock | auto
+    stt_provider: str = "auto"  # groq | openai | mock | auto
     groq_api_key: str = ""
     stt_model: str = "whisper-large-v3-turbo"
     stt_fallback_model: str = "whisper-large-v3"
+    openai_stt_model: str = "whisper-1"  # the only OpenAI model that returns word timestamps
+    openai_stt_fallback_model: str = ""
 
     evaluator_provider: str = "auto"  # gemini | anthropic | openai | mock | auto
     gemini_api_key: str = ""
@@ -96,7 +98,11 @@ class Settings(BaseSettings):
     def resolved_stt(self) -> str:
         if self.stt_provider != "auto":
             return self.stt_provider
-        return "groq" if self.groq_api_key else "mock"
+        if self.groq_api_key:
+            return "groq"
+        if self.openai_api_key:
+            return "openai"
+        return "mock"
 
     @property
     def resolved_evaluator(self) -> str:

@@ -11,7 +11,8 @@ services:
       POSTGRES_USER: ccl
       POSTGRES_PASSWORD: ccl
       POSTGRES_DB: ccl
-    ports: ["5433:5432"]           # 5433 on the host so a local Postgres on 5432 doesn't clash
+    # 5433 on the host so a local Postgres on 5432 doesn't clash; POSTGRES_HOST_PORT=5434 if 5433 is taken too
+    ports: ["${POSTGRES_HOST_PORT:-5433}:5432"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./backend/docker/init-test-db.sql:/docker-entrypoint-initdb.d/10-test-db.sql:ro
