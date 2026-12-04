@@ -9,7 +9,8 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY . .
 
-RUN useradd --create-home --uid 1000 app && chown -R app /app
+# data/storage is the STORAGE_BACKEND=local volume; it must exist here so the volume is created writable by app
+RUN mkdir -p /app/data/storage /app/data/tmp && useradd --create-home --uid 1000 app && chown -R app /app
 USER app
 
 EXPOSE 8000

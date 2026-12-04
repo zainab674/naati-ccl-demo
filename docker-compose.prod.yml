@@ -13,7 +13,8 @@ x-backend-env: &backend-env
   DATABASE_URL: postgresql+psycopg://ccl:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/ccl
   APP_URL: https://${DOMAIN:?set DOMAIN}
   COOKIE_SECURE: "true"
-  STORAGE_BACKEND: s3
+  # s3 (AWS / Hetzner Object Storage), or local = files on this server in the "storage" volume (no S3 yet)
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-s3}
 
 services:
   postgres:
@@ -36,6 +37,7 @@ services:
     env_file: [.env]
     environment: *backend-env
     # Migrations + idempotent seed on every start, then 2 API workers behind Caddy.
+    volumes: [storage:/app/data/storage]
     command: >
       sh -c "alembic upgrade head && python -m app.seed &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips='*'"
@@ -53,6 +55,7 @@ services:
     restart: unless-stopped
     env_file: [.env]
     environment: *backend-env
+    volumes: [storage:/app/data/storage]
     command: python -m app.worker
     depends_on:
       backend: { condition: service_healthy }
@@ -91,5 +94,6 @@ services:
 
 volumes:
   pgdata:
+  storage:
   caddy_data:
   caddy_config:
