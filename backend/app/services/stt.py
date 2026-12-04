@@ -2,6 +2,7 @@
 model from env; "mock" for development without keys (clearly labelled as such in results)."""
 import logging
 import math
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,6 +28,7 @@ class Transcript:
     provider: str = ""
     model: str = ""
     raw: dict = field(default_factory=dict)
+    fallback_reason: str | None = None               # set when the backup provider answered instead of the main one
 
 
 def normalise_audio(src: Path, dest: Path) -> Path:
@@ -130,6 +132,91 @@ def parse_verbose_json(data: dict, provider: str, model: str) -> Transcript:
                       provider=provider, model=model, raw=data)
 
 
+class AssemblyAIProvider(STTProvider):
+    """AssemblyAI: upload the file, submit a transcript job, poll until it finishes. Word times come back in ms."""
+    name = "assemblyai"
+    base_url = "https://api.assemblyai.com"
+
+    def model_name(self) -> str:
+        return get_settings().assemblyai_speech_model or "assemblyai-default"
+
+    def transcribe(self, audio, language, prompt=""):
+        import httpx
+
+        s = get_settings()
+        body: dict = {"punctuate": True, "format_text": True}
+        if language:
+            body["language_code"] = language
+        else:
+            body["language_detection"] = True
+        if s.assemblyai_speech_model:
+            body["speech_model"] = s.assemblyai_speech_model
+        try:
+            with httpx.Client(base_url=self.base_url, headers={"authorization": s.assemblyai_api_key}, timeout=60) as c:
+                up = c.post("/v2/upload", content=audio.read_bytes())
+                self._check(up)
+                body["audio_url"] = up.json()["upload_url"]
+                job = c.post("/v2/transcript", json=body)
+                self._check(job)
+                tid = job.json()["id"]
+                deadline = time.monotonic() + s.assemblyai_timeout_seconds
+                while True:
+                    res = c.get(f"/v2/transcript/{tid}")
+                    self._check(res)
+                    data = res.json()
+                    if data.get("status") == "completed":
+                        break
+                    if data.get("status") == "error":
+                        raise STTError(f"AssemblyAI could not transcribe: {data.get('error')}", retryable=False)
+                    if time.monotonic() > deadline:
+                        raise STTError(f"AssemblyAI took longer than {s.assemblyai_timeout_seconds} s")
+                    time.sleep(s.assemblyai_poll_seconds)
+        except httpx.HTTPError as e:
+            raise STTError(f"Could not reach AssemblyAI: {e}") from e
+        return parse_assemblyai(data, language)
+
+    @staticmethod
+    def _check(resp) -> None:
+        if resp.status_code == 429:
+            raise STTError("AssemblyAI rate limited")
+        if resp.status_code >= 400:
+            raise STTError(f"AssemblyAI error {resp.status_code}: {resp.text[:300]}", retryable=resp.status_code >= 500)
+
+
+def parse_assemblyai(data: dict, language: str | None) -> Transcript:
+    words = [{"word": (w.get("text") or "").strip(), "start": round((w.get("start") or 0) / 1000, 3),
+              "end": round((w.get("end") or 0) / 1000, 3)} for w in (data.get("words") or [])]
+    conf = data.get("confidence")
+    return Transcript(text=(data.get("text") or "").strip(), words=words,
+                      language=(data.get("language_code") or language or None),
+                      confidence=round(conf, 3) if conf is not None else None, provider="assemblyai",
+                      model=data.get("speech_model_used") or data.get("speech_model") or "assemblyai-default", raw=data)
+
+
+class FallbackProvider(STTProvider):
+    """Tries the main provider; if it fails, the backup transcribes the same audio. Raises only if both fail."""
+
+    def __init__(self, main: STTProvider, backup: STTProvider):
+        self.main, self.backup = main, backup
+        self.name = main.name
+
+    def model_name(self) -> str:
+        return self.main.model_name()
+
+    def transcribe(self, audio, language, prompt=""):
+        try:
+            return self.main.transcribe(audio, language, prompt)
+        except STTError as e:
+            log.warning("STT %s failed (%s); trying backup %s", self.main.name, e, self.backup.name)
+            try:
+                t = self.backup.transcribe(audio, language, prompt)
+            except STTError as e2:
+                raise STTError(f"{e} | backup {self.backup.name}: {e2}",
+                               retryable=e.retryable or e2.retryable) from e2
+            t.fallback_reason = str(e)[:500]
+            return t
+
+
 class MockProvider(STTProvider):
     """No network. Returns a fixed text set by the caller (dev: the reference interpretation) with even word timings
     starting 1 s into the recording. Results produced this way are labelled "mock" everywhere."""
@@ -150,9 +237,13 @@ class MockProvider(STTProvider):
 
 
 def get_stt(mock_text: str = "") -> STTProvider:
-    provider = get_settings().resolved_stt
-    if provider == "groq":
-        return GroqProvider()
-    if provider == "openai":
-        return OpenAIProvider()
-    return MockProvider(mock_text)
+    s = get_settings()
+    main = _provider(s.resolved_stt)
+    if main is None:
+        return MockProvider(mock_text)
+    backup = _provider(s.resolved_stt_backup)
+    return FallbackProvider(main, backup) if backup is not None and backup.name != main.name else main
+
+
+def _provider(name: str) -> STTProvider | None:
+    return {"groq": GroqProvider, "openai": OpenAIProvider, "assemblyai": AssemblyAIProvider}.get(name, lambda: None)()

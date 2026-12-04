@@ -54,7 +54,12 @@ class Settings(BaseSettings):
     content_image_max_mb: int = 4  # course and resource cover images
     scratch_dir: Path = BASE_DIR / "data" / "tmp"
 
-    stt_provider: str = "auto"  # groq | openai | mock | auto
+    stt_provider: str = "auto"  # groq | openai | assemblyai | mock | auto
+    stt_backup_provider: str = "auto"  # tried when the main one fails: assemblyai | openai | groq | none | auto
+    assemblyai_api_key: str = ""
+    assemblyai_speech_model: str = ""  # empty = AssemblyAI's default for the language
+    assemblyai_timeout_seconds: int = 180
+    assemblyai_poll_seconds: float = 2.0
     groq_api_key: str = ""
     stt_model: str = "whisper-large-v3-turbo"
     stt_fallback_model: str = "whisper-large-v3"
@@ -102,7 +107,20 @@ class Settings(BaseSettings):
             return "groq"
         if self.openai_api_key:
             return "openai"
+        if self.assemblyai_api_key:
+            return "assemblyai"
         return "mock"
+
+    @property
+    def resolved_stt_backup(self) -> str:
+        """Backup speech-to-text when the main provider fails. "none" means no backup."""
+        if self.resolved_stt == "mock":
+            return "none"
+        if self.stt_backup_provider != "auto":
+            return self.stt_backup_provider
+        if self.assemblyai_api_key and self.resolved_stt != "assemblyai":
+            return "assemblyai"
+        return "none"
 
     @property
     def resolved_evaluator(self) -> str:

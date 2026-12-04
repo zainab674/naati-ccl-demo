@@ -42,8 +42,11 @@ def transcribe_segment(db: Session, sa: SegmentAttempt, work_dir: Path | None = 
         run.status, run.error_message, run.completed_at = RunStatus.FAILED, str(e)[:2000], utcnow()
         db.commit()
         raise
-    run.model, run.raw_response, run.status, run.completed_at = t.model, t.raw or None, RunStatus.SUCCESS, utcnow()
+    run.provider, run.model, run.raw_response = t.provider, t.model, t.raw or None
+    run.status, run.completed_at = RunStatus.SUCCESS, utcnow()
     run.processed_result = {"text": t.text, "language": t.language, "confidence": t.confidence, "words": len(t.words)}
+    if t.fallback_reason:
+        run.processed_result["fallback_reason"] = t.fallback_reason
     sa.transcript_user, sa.stt_words, sa.stt_provider, sa.stt_model = t.text, t.words, t.provider, t.model
     db.commit()
     return t, flac

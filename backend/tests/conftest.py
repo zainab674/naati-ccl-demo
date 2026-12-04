@@ -4,7 +4,14 @@ import os
 
 os.environ["ENVIRONMENT"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-for-hs256"
-os.environ.setdefault("TEST_DATABASE_URL", "postgresql+psycopg://ccl:ccl@localhost:5433/ccl_test")
+if not os.environ.get("TEST_DATABASE_URL"):  # else the repo .env, else the docker-compose default
+    from pathlib import Path
+
+    from dotenv import dotenv_values
+
+    _env_file = dotenv_values(Path(__file__).resolve().parents[2] / ".env")
+    os.environ["TEST_DATABASE_URL"] = (_env_file.get("TEST_DATABASE_URL")
+                                       or "postgresql+psycopg://ccl:ccl@localhost:5433/ccl_test")
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ["STORAGE_BACKEND"] = "local"
 os.environ["PASSWORD_HASH_ITERATIONS"] = "1000"
@@ -14,7 +21,7 @@ os.environ["EMAIL_PROVIDER"] = "console"
 os.environ["ADMIN_EMAIL"] = "admin@example.com"
 os.environ["ADMIN_PASSWORD"] = "admin-pass-123"
 for key in ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_SELF_STUDY", "STRIPE_PRICE_COACHING", "GROQ_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY",
-            "OPENAI_API_KEY"):
+            "OPENAI_API_KEY", "ASSEMBLYAI_API_KEY"):
     os.environ[key] = ""
 
 import pytest  # noqa: E402
