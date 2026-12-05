@@ -135,6 +135,7 @@ Milestones map to client payments. Keep the app runnable after every task.
 - [x] Show courses inside the learning hub (done in 9.1). Webinars are a later phase.
 
 ## Open questions (write here when blocked, then continue)
+- Home page photo: the landing hero is built for a full-width photo like edubenchmark.com's, uploaded in Admin > Settings > Theme. Needs a photo Benchmark has the rights to; until then a red gradient shows.
 - Number of courses at launch (spec assumes 2).
 - Who sets up the Hetzner server (spec assumes we provide compose + deploy guide).
 - Landing page content editable in admin, or file-based for MVP (spec: SiteContent records, simple admin form if time).
@@ -290,3 +291,4 @@ Round 1 revision, questions for the meeting (2026-11-02):
 - 2026-12-04 First deploy to the Hetzner server (62.238.54.234) at https://62-238-54-234.sslip.io until the client's domain is ready: Docker from Ubuntu packages, default nginx disabled, app in /opt/ccl, STORAGE_BACKEND=local (storage volume) until S3 credentials arrive, email on console (no SMTP yet), Stripe not set. Fixed: unstyled pages on a fresh database (empty theme CSS broke hydration), Caddy failing with an empty ACME_EMAIL. Production .env copy kept locally in .env.production.local (gitignored).
 - 2026-12-04 Nightly database backup on the Hetzner server: root cron at 16:15 UTC (about 3am Sydney) runs deploy/backup.sh into /opt/ccl/backups (root-only, 14 days kept). First backup restored into a scratch database and matched the live one. Off-server copy still waits on S3/Object Storage credentials (BACKUP_S3_URI).
 - 2026-12-04 Restyled to match Benchmark Education's main site (edubenchmark.com) at the client's request: red #d6303c default theme (admin can still change it), their wordmark when no logo is uploaded, Open Sans throughout, flatter corners, light landing page with red section strips, charcoal app sidebar and red auth panel.
+- 2026-12-05 Landing page laid out like edubenchmark.com: full-width hero (admin-uploaded photo, red gradient fallback) with "Click Here" quick links, outlined course tiles, pill links beside a "Why choose us?" column, narrower centred column, Courses dropdown and Contact link in the header, floating Contact us button (NEXT_PUBLIC_CONTACT_URL). Theme images generalised: /api/admin/settings/theme/{logo|hero}.

@@ -1,4 +1,4 @@
-import { Check, Star } from "lucide-react";
+import { Check, ChevronDown, MessageSquare, Star } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -13,17 +13,31 @@ export const btnSecondary = cx(btn, "bg-white text-ink ring-1 ring-slate-300 hov
 
 const navLink = "text-[13px] font-semibold uppercase tracking-wide text-ink transition-colors hover:text-brand-600";
 
-/** White bar with uppercase links and a red sign-in, like the header on edubenchmark.com. */
+/** Content width of the public pages: a narrow centred column, like the main site's. */
+export const container = "mx-auto max-w-4xl";
+
+/** Benchmark Education's contact page on the main site (NEXT_PUBLIC_CONTACT_URL overrides it). */
+export const CONTACT_URL = process.env.NEXT_PUBLIC_CONTACT_URL || "https://edubenchmark.com/contact-us";
+
+/** White bar with uppercase links, dropdown menus and a red sign-in, like the header on edubenchmark.com. */
 export function PublicHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div className={cx(container, "flex h-16 items-center justify-between gap-4 px-4 sm:px-6")}>
         <Link href="/" aria-label="Home"><Logo compact /></Link>
-        <nav className="hidden items-center gap-7 md:flex">
-          <Link href="/self-study" className={navLink}>Self-Study</Link>
-          <Link href="/coaching" className={navLink}>Coaching</Link>
+        <nav className="hidden items-center gap-6 md:flex">
+          <div className="group relative">
+            <button type="button" className={cx(navLink, "flex items-center gap-0.5 py-5")} aria-haspopup="true">
+              Courses <ChevronDown className="size-3.5" />
+            </button>
+            <div className="invisible absolute left-0 top-full min-w-44 border-t-2 border-brand-600 bg-white py-1 opacity-0 shadow-lg ring-1 ring-slate-200 transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+              <Link href="/self-study" className="block px-4 py-2 text-sm text-ink hover:bg-slate-50 hover:text-brand-600">Self-Study</Link>
+              <Link href="/coaching" className="block px-4 py-2 text-sm text-ink hover:bg-slate-50 hover:text-brand-600">Coaching</Link>
+            </div>
+          </div>
           <Link href="/pricing" className={navLink}>Pricing</Link>
           <Link href="/#faq" className={navLink}>FAQ</Link>
+          <a href={CONTACT_URL} className={navLink}>Contact</a>
         </nav>
         <div className="flex items-center gap-3">
           <Link href="/login" className="whitespace-nowrap px-2 py-2 text-[13px] font-semibold uppercase tracking-wide text-brand-600 hover:text-brand-700">Login</Link>
@@ -34,10 +48,22 @@ export function PublicHeader() {
   );
 }
 
+/** Floating "Contact us" button in the bottom-right corner, as on the main site. */
+export function ContactButton() {
+  return (
+    <a href={CONTACT_URL} className="group fixed bottom-5 right-5 z-40 flex items-center gap-2" aria-label="Contact us">
+      <span className="hidden rounded bg-white px-3 py-1.5 text-xs font-medium text-ink shadow-md ring-1 ring-slate-200 sm:block">Contact us</span>
+      <span className="flex size-10 items-center justify-center rounded bg-brand-600 text-white shadow-md transition-colors group-hover:bg-brand-700">
+        <MessageSquare className="size-5" />
+      </span>
+    </a>
+  );
+}
+
 export function PublicFooter({ disclaimer }: { disclaimer?: string }) {
   return (
     <footer className="bg-[#212121] text-slate-300">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+      <div className={cx(container, "flex flex-col gap-6 px-4 py-10 sm:flex-row sm:items-start sm:justify-between sm:px-6")}>
         <div className="max-w-sm">
           <Logo light />
           {disclaimer && <p className="mt-4 text-xs leading-relaxed text-slate-400">{disclaimer}</p>}
@@ -48,6 +74,7 @@ export function PublicFooter({ disclaimer }: { disclaimer?: string }) {
           <Link href="/pricing" className="hover:text-white">Pricing</Link>
           <Link href="/terms" className="hover:text-white">Terms</Link>
           <Link href="/privacy" className="hover:text-white">Privacy</Link>
+          <a href={CONTACT_URL} className="hover:text-white">Contact</a>
         </nav>
       </div>
       <div className="border-t border-white/10 py-4 text-center text-xs text-slate-400">
@@ -63,6 +90,7 @@ export function PublicPage({ children, disclaimer }: { children: ReactNode; disc
       <PublicHeader />
       <main className="flex-1">{children}</main>
       <PublicFooter disclaimer={disclaimer} />
+      <ContactButton />
     </div>
   );
 }
@@ -79,7 +107,7 @@ export function Banner({ children, as: Tag = "h2" }: { children: ReactNode; as?:
 export function Section({ id, title, subtitle, children, muted }: { id?: string; title?: string; subtitle?: string; children: ReactNode; muted?: boolean }) {
   return (
     <section id={id} className={cx("px-4 py-16 sm:px-6 sm:py-20", muted && "bg-[#f7f9fc]")}>
-      <div className="mx-auto max-w-6xl">
+      <div className={container}>
         {title && <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h2>}
         {subtitle && <p className="mt-2 max-w-2xl text-slate-600">{subtitle}</p>}
         <div className={title ? "mt-10" : ""}>{children}</div>

@@ -90,7 +90,7 @@ def contrast_with_white(color: str) -> float:
 def theme(db: Session) -> dict:
     t = {**DEFAULT_THEME, **{k: v for k, v in get_value(db, "theme").items() if v not in (None, "")}}
     return {"brand_color": t["brand_color"], "name": t["name"], "tagline": t["tagline"],
-            "logo_key": t.get("logo_key") or "", "palette": palette(t["brand_color"])}
+            "logo_key": t.get("logo_key") or "", "hero_key": t.get("hero_key") or "", "palette": palette(t["brand_color"])}
 
 
 # ------------------------------------------------------------------ email

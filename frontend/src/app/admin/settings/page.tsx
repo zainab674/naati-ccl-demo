@@ -7,7 +7,7 @@ import { useUser } from "@/components/AppShell";
 import { Badge, Button, Card, cx, ErrorNote, Field, inputClass, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { api } from "@/lib/api";
 
-type ThemeData = { brand_color: string; name: string; tagline: string; logo_url: string | null; palette: Record<string, string>;
+type ThemeData = { brand_color: string; name: string; tagline: string; logo_url: string | null; hero_url: string | null; palette: Record<string, string>;
   defaults: { brand_color: string; name: string; tagline: string }; contrast: number; min_contrast: number };
 type EmailData = { provider: string; email_from: string; reply_to: string; smtp_host: string; smtp_port: number; smtp_user: string;
   smtp_security: string; smtp_password_set: boolean; resend_api_key_set: boolean; source: "settings" | "env"; problem: string };
@@ -87,10 +87,11 @@ function ThemeTab() {
   const pal = ok ? (color.toLowerCase() === t.defaults.brand_color ? t.palette : previewPalette(color.toLowerCase())) : t.palette;
   const dirty = color.toLowerCase() !== t.brand_color || name !== t.name || tagline !== t.tagline;
 
-  const upload = (file: File) => {
+  const upload = (kind: "logo" | "hero", file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    run("logo", () => api<ThemeData>("/admin/settings/theme/logo", { method: "POST", body: fd }), "Logo uploaded. Reload the page to see it everywhere.");
+    run(kind, () => api<ThemeData>(`/admin/settings/theme/${kind}`, { method: "POST", body: fd }),
+      kind === "logo" ? "Logo uploaded. Reload the page to see it everywhere." : "Home page photo uploaded.");
   };
 
   return (
@@ -126,10 +127,26 @@ function ThemeTab() {
               : <div className="flex size-12 items-center justify-center rounded-lg text-lg font-bold text-white" style={{ background: pal["600"] }}>{name.trim().charAt(0).toUpperCase() || "B"}</div>}
             <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-white px-3 text-sm font-medium ring-1 ring-slate-200 hover:bg-slate-50">
               <ImageUp className="size-4" /> {busy === "logo" ? "Uploading..." : t.logo_url ? "Replace logo" : "Upload logo"}
-              <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); e.target.value = ""; }} />
+              <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload("logo", f); e.target.value = ""; }} />
             </label>
             {t.logo_url && <Button size="sm" variant="ghost" loading={busy === "rmlogo"}
               onClick={() => run("rmlogo", () => api<ThemeData>("/admin/settings/theme/logo", { method: "DELETE" }), "Logo removed.")}><Trash2 className="size-4" /> Remove</Button>}
+          </div>
+        </div>
+        <div>
+          <h2 className="font-semibold">Home page photo</h2>
+          <p className="text-sm text-slate-500">Shown full width at the top of the home page, behind the quick links, like on the main Benchmark site. Wide PNG, JPG or WebP (about 1920 x 700), up to 2 MB. Use a photo you have the rights to.</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {t.hero_url
+              // eslint-disable-next-line @next/next/no-img-element -- admin-uploaded photo served by the API
+              ? <img src={t.hero_url} alt="Current home page photo" className="h-12 w-28 rounded object-cover ring-1 ring-slate-200" />
+              : <div className="flex h-12 w-28 items-center justify-center rounded text-[11px] text-white" style={{ background: pal["700"] }}>No photo</div>}
+            <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg bg-white px-3 text-sm font-medium ring-1 ring-slate-200 hover:bg-slate-50">
+              <ImageUp className="size-4" /> {busy === "hero" ? "Uploading..." : t.hero_url ? "Replace photo" : "Upload photo"}
+              <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload("hero", f); e.target.value = ""; }} />
+            </label>
+            {t.hero_url && <Button size="sm" variant="ghost" loading={busy === "rmhero"}
+              onClick={() => run("rmhero", () => api<ThemeData>("/admin/settings/theme/hero", { method: "DELETE" }), "Home page photo removed.")}><Trash2 className="size-4" /> Remove</Button>}
           </div>
         </div>
         <Note msg={msg} />

@@ -50,6 +50,22 @@ def test_logo_upload_and_serving(admin_client, client):
     assert client.get("/api/public/theme").json()["logo_url"] is None
 
 
+def test_hero_image_upload_survives_reset(admin_client, client):
+    assert client.get("/api/public/theme").json()["hero_url"] is None
+    r = admin_client.post("/api/admin/settings/theme/hero", files={"file": ("hero.png", PNG, "image/png")})
+    assert r.status_code == 200, r.text
+    url = client.get("/api/public/theme").json()["hero_url"]
+    assert client.get(url).content == PNG
+    admin_client.post("/api/admin/settings/theme/reset")
+    assert client.get("/api/public/theme").json()["hero_url"] == url
+    too_big = PNG * (2 * 1024 * 1024 // len(PNG) + 1)  # just over 2 MB
+    assert admin_client.post("/api/admin/settings/theme/hero", files={"file": ("h.png", too_big, "image/png")}).status_code == 413
+    assert admin_client.post("/api/admin/settings/theme/banner", files={"file": ("h.png", PNG, "image/png")}).status_code == 404
+    admin_client.delete("/api/admin/settings/theme/hero")
+    assert client.get("/api/public/theme").json()["hero_url"] is None
+    assert client.get(url).status_code == 404
+
+
 def test_emails_use_the_platform_name_and_colour(admin_client, db):
     admin_client.put("/api/admin/settings/theme", json={"brand_color": "#4338ca", "name": "Acme CCL"})
     ConsoleProvider.outbox.clear()

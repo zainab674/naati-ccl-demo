@@ -17,14 +17,19 @@ public = APIRouter(prefix="/api/public", tags=["public"])
 admin = APIRouter(prefix="/api/admin/settings", tags=["admin"], dependencies=[Depends(require_admin)])
 
 LOGO_TYPES = {"image/png": ("png", b"\x89PNG"), "image/jpeg": ("jpg", b"\xff\xd8"), "image/webp": ("webp", b"RIFF")}
-LOGO_MAX_BYTES = 512 * 1024
+# Uploadable theme images: the logo, and the landing-page hero photo (shown behind the quick links).
+IMAGES = {"logo": ("logo_key", 512 * 1024), "hero": ("hero_key", 2 * 1024 * 1024)}
 PLAIN_TEXT = re.compile(r"^[^<>]*$")  # names appear in emails and pages; no markup
+
+
+def _image_url(kind: str, key: str) -> str | None:
+    return f"/api/public/theme/{kind}?v={key.rsplit('/', 1)[-1].split('.')[0]}" if key else None
 
 
 def theme_dict(t: dict) -> dict:
     return {"brand_color": t["brand_color"], "name": t["name"], "tagline": t["tagline"],
             "palette": {str(k): v for k, v in t["palette"].items()},
-            "logo_url": f"/api/public/theme/logo?v={t['logo_key'].rsplit('/', 1)[-1].split('.')[0]}" if t["logo_key"] else None}
+            "logo_url": _image_url("logo", t["logo_key"]), "hero_url": _image_url("hero", t["hero_key"])}
 
 
 # ------------------------------------------------------------------ theme
@@ -34,12 +39,14 @@ def get_theme(db: Session = Depends(get_db)):
     return theme_dict(platform.theme(db))
 
 
-@public.get("/theme/logo")
-def theme_logo(db: Session = Depends(get_db)):
-    key = platform.theme(db)["logo_key"]
+@public.get("/theme/{kind}")
+def theme_image(kind: str, db: Session = Depends(get_db)):
+    if kind not in IMAGES:
+        raise HTTPException(404, "Not found")
+    key = platform.theme(db)[IMAGES[kind][0]]
     data = get_storage().get(key) if key else None
     if data is None:
-        raise HTTPException(404, "No logo")
+        raise HTTPException(404, f"No {kind} image")
     ext = key.rsplit(".", 1)[-1]
     ctype = next(t for t, (e, _) in LOGO_TYPES.items() if e == ext)
     # The URL carries a version (?v=), so the image can be cached; a new upload gets a new URL.
@@ -83,25 +90,29 @@ def save_theme(body: ThemeIn, cu: CurrentUser = Depends(require_admin), db: Sess
 
 @admin.post("/theme/reset")
 def reset_theme(cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
-    """Back to the default colour, name and tagline (an uploaded logo is kept)."""
-    logo = platform.get_value(db, "theme").get("logo_key")
-    platform.set_value(db, "theme", {"logo_key": logo} if logo else {}, cu.id)
+    """Back to the default colour, name and tagline (uploaded images are kept)."""
+    value = platform.get_value(db, "theme")
+    platform.set_value(db, "theme", {f: value[f] for f, _ in IMAGES.values() if value.get(f)}, cu.id)
     db.commit()
     return admin_theme(db)
 
 
-@admin.post("/theme/logo")
-async def upload_logo(file: UploadFile = File(...), cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
-    data = await file.read(LOGO_MAX_BYTES + 1)
-    if len(data) > LOGO_MAX_BYTES:
-        raise HTTPException(413, "The logo must be 512 KB or smaller")
-    kind = next(((t, ext) for t, (ext, magic) in LOGO_TYPES.items() if data.startswith(magic)), None)
-    if not kind or (kind[1] == "webp" and data[8:12] != b"WEBP"):
+@admin.post("/theme/{kind}")
+async def upload_image(kind: str, file: UploadFile = File(...), cu: CurrentUser = Depends(require_admin),
+                       db: Session = Depends(get_db)):
+    if kind not in IMAGES:
+        raise HTTPException(404, "Not found")
+    field, max_bytes = IMAGES[kind]
+    data = await file.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(413, f"The {kind} image must be {max_bytes // 1024} KB or smaller")
+    found = next(((t, ext) for t, (ext, magic) in LOGO_TYPES.items() if data.startswith(magic)), None)
+    if not found or (found[1] == "webp" and data[8:12] != b"WEBP"):
         raise HTTPException(400, "Upload a PNG, JPG or WebP image")
     value = platform.get_value(db, "theme")
-    old = value.get("logo_key")
-    value["logo_key"] = f"branding/logo-{uuid.uuid4().hex[:12]}.{kind[1]}"
-    get_storage().put(value["logo_key"], data, kind[0])
+    old = value.get(field)
+    value[field] = f"branding/{kind}-{uuid.uuid4().hex[:12]}.{found[1]}"
+    get_storage().put(value[field], data, found[0])
     if old:
         get_storage().delete(old)
     platform.set_value(db, "theme", value, cu.id)
@@ -109,11 +120,13 @@ async def upload_logo(file: UploadFile = File(...), cu: CurrentUser = Depends(re
     return admin_theme(db)
 
 
-@admin.delete("/theme/logo")
-def remove_logo(cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
+@admin.delete("/theme/{kind}")
+def remove_image(kind: str, cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
+    if kind not in IMAGES:
+        raise HTTPException(404, "Not found")
     value = platform.get_value(db, "theme")
-    if value.get("logo_key"):
-        get_storage().delete(value.pop("logo_key"))
+    if value.get(IMAGES[kind][0]):
+        get_storage().delete(value.pop(IMAGES[kind][0]))
     platform.set_value(db, "theme", value, cu.id)
     db.commit()
     return admin_theme(db)
