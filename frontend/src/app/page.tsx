@@ -51,7 +51,7 @@ export default async function HomePage() {
     <MotionRoot>
     <PublicPage disclaimer={home?.disclaimer}>
       {/* Hero: the admin's photo (Settings > Theme) behind quick-link buttons; a brand gradient until one is uploaded. */}
-      <section className="relative isolate overflow-hidden bg-brand-800 px-4 py-20 sm:px-6 sm:py-28">
+      <section className="relative isolate overflow-hidden bg-[#1f2a36] px-4 py-20 sm:px-6 sm:py-28">
         {theme?.hero_url ? (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element -- admin-uploaded photo served by the API */}
@@ -59,7 +59,7 @@ export default async function HomePage() {
             <div className="absolute inset-0 -z-10 bg-gradient-to-b from-black/30 via-black/20 to-black/40" />
           </>
         ) : (
-          <div className="absolute inset-0 -z-10 bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-br from-[#2c3e50] via-[#1f2a36] to-[#141c24]" />
         )}
         <div className={cx(container, "rise text-center")}>
           <p className="text-sm font-bold uppercase tracking-wider text-white/85">NAATI CCL practice &amp; mock tests</p>
@@ -112,7 +112,7 @@ export default async function HomePage() {
                 <h2 className="text-xl font-semibold text-ink">Languages (with English)</h2>
                 <ul className="mt-3 flex flex-wrap gap-1.5">
                   {langs.map((l) => (
-                    <li key={l.code}><Link href="/signup" className="inline-block rounded bg-brand-600 px-2.5 py-1.5 text-xs font-semibold uppercase text-white hover:bg-brand-700">{l.name}</Link></li>
+                    <li key={l.code}><Link href="/signup" className="inline-block rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold uppercase text-ink hover:border-brand-600 hover:text-brand-600">{l.name}</Link></li>
                   ))}
                 </ul>
               </div>
@@ -128,8 +128,8 @@ export default async function HomePage() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               {stats.map((s) => (
-                <div key={s.label} className="border-2 border-brand-600 bg-white px-3 py-4 text-center">
-                  <div className="text-2xl font-bold text-brand-600">{s.value}</div>
+                <div key={s.label} className="border border-slate-200 border-t-[3px] border-t-brand-600 bg-white px-3 py-4 text-center">
+                  <div className="text-2xl font-bold text-ink">{s.value}</div>
                   <div className="mt-1 text-xs text-slate-600">{s.label}</div>
                 </div>
               ))}
@@ -177,7 +177,7 @@ export default async function HomePage() {
             <Stagger className={cx(container, "grid gap-10 md:grid-cols-3")} gap={0.12}>
               {home.how_it_works.map((s, i) => (
                 <StaggerItem key={s.title}>
-                  <div className="flex size-12 items-center justify-center rounded bg-brand-600 text-xl font-bold text-white">{i + 1}</div>
+                  <div className="flex size-12 items-center justify-center rounded bg-[#2c3e50] text-xl font-bold text-white">{i + 1}</div>
                   <h3 className="mt-5 text-xl font-bold text-ink">{s.title}</h3>
                   <p className="mt-2 max-w-[34ch] leading-relaxed text-slate-600">{s.body}</p>
                 </StaggerItem>
@@ -218,11 +218,11 @@ export default async function HomePage() {
         </section>
       ) : null}
 
-      <section className="bg-brand-600 px-4 py-16 text-center sm:px-6 sm:py-20">
+      <section className="bg-[#1f2a36] px-4 py-16 text-center sm:px-6 sm:py-20">
         <h2 className="mx-auto max-w-[24ch] text-balance text-3xl font-bold text-white sm:text-4xl">Try a free practice dialogue today</h2>
         <p className="mt-3 text-lg text-white/90">No payment needed to start.</p>
         <div className="mt-8 flex justify-center">
-          <Link href="/signup" className="inline-flex h-12 items-center gap-2 rounded bg-white px-8 text-[15px] font-bold text-brand-700 transition-colors hover:bg-brand-50">
+          <Link href="/signup" className="inline-flex h-12 items-center gap-2 rounded bg-brand-600 px-8 text-[15px] font-bold text-white transition-colors hover:bg-brand-700">
             {cta} <ArrowRight className="size-4" />
           </Link>
         </div>

@@ -98,7 +98,7 @@ export function PublicPage({ children, disclaimer }: { children: ReactNode; disc
 /** Full-width red strip with a white heading, the section divider used on edubenchmark.com. */
 export function Banner({ children, as: Tag = "h2" }: { children: ReactNode; as?: "h1" | "h2" }) {
   return (
-    <div className="bg-brand-600 px-4 py-3 text-center sm:px-6">
+    <div className="border-b-[3px] border-brand-600 bg-[#1f2a36] px-4 py-3 text-center sm:px-6">
       <Tag className="text-lg font-bold text-white sm:text-xl">{children}</Tag>
     </div>
   );
