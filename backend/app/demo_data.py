@@ -3,12 +3,14 @@
     python -m app.demo_data           # add demo content, students and scored attempts (skips what already exists)
     python -m app.demo_data --reset   # remove all demo data again
 
-Refuses to run when ENVIRONMENT=production. Everything it creates is marked DEMO (keys start with "demo-", students
-use @example.com addresses). Audio is synthetic (speech-like tones), packaged through the real encrypted-HLS pipeline
-so the test player works. Scoring runs through the real pipeline with stand-in speech-to-text and evaluator (no API
+Refuses to run when ENVIRONMENT=production unless --allow-production is given (for a pre-launch demo server; set a
+non-default DEMO_PASSWORD there first, as the default one is public). Everything it creates is marked DEMO (keys
+start with "demo-", accounts use @example.com addresses). Audio is real-sounding TTS speech when edge-tts is installed,
+otherwise synthetic speech-like tones, packaged through the real encrypted-HLS pipeline so the test player works.
+Scoring runs through the real pipeline with stand-in speech-to-text and evaluator (no API
 calls, no cost), so results show every kind of feedback: correct, omitted and distorted meaning units, a grammar error,
 a hesitation, and start delays / long pauses measured from the audio by the real timing analysis.
-Demo student password: DEMO_PASSWORD (see .env.example).
+Demo student and teacher password: DEMO_PASSWORD (see .env.example).
 """
 import array
 import logging
@@ -22,7 +24,7 @@ import zlib
 from datetime import timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from . import demo_content as C
@@ -301,15 +303,29 @@ def _record(sa, quality: str, seg_index: int, seed: int) -> None:
     sa.timing = {"chime_end_ms": start, "record_start_ms": start + 40}
 
 
+def load_teacher(db: Session, password: str) -> User:
+    spec = C.TEACHER
+    t = db.scalar(select(User).where(User.email == spec["email"]))
+    if not t:
+        t = User(email=spec["email"], first_name=spec["first"], last_name=spec["last"] + " (DEMO)", role=UserRole.TEACHER,
+                 password_hash=hash_password(password))
+        db.add(t)
+        db.commit()
+        log.info("teacher %s", spec["email"])
+    return t
+
+
 def load_students(db: Session) -> None:
     password = get_settings().demo_password
+    teacher = load_teacher(db, password)
     for spec in C.STUDENTS:
         if db.scalar(select(User).where(User.email == spec["email"])):
             continue
         lote = languages.lote_by_code(db, spec["lote"])
         u = User(email=spec["email"], first_name=spec["first"], last_name=spec["last"] + " (DEMO)", role=UserRole.STUDENT,
                  password_hash=hash_password(password), preferred_language_id=lote.id,
-                 target_exam_date=(utcnow() + timedelta(days=45)).date())
+                 target_exam_date=(utcnow() + timedelta(days=45)).date(),
+                 teacher_id=teacher.id if spec.get("teacher") else None)
         status = {"Active": SubscriptionStatus.ACTIVE, "Trial": SubscriptionStatus.TRIAL}.get(spec["access"])
         db.add(u)
         db.flush()
@@ -392,6 +408,7 @@ def reset(db: Session) -> None:
     for r in db.scalars(select(Resource).where(Resource.key.like("demo-%"))):
         resource_svc.remove_file(r)
         db.delete(r)
+    db.execute(update(User).where(User.teacher_id.in_(demo_users)).values(teacher_id=None))  # demo teacher's students
     for uid in demo_users:
         db.delete(db.get(User, uid))
     db.commit()
@@ -400,8 +417,11 @@ def reset(db: Session) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    if get_settings().is_production:
-        sys.exit("Refusing to load demo data: ENVIRONMENT is production.")
+    s = get_settings()
+    if s.is_production and "--allow-production" not in sys.argv:
+        sys.exit("Refusing to load demo data: ENVIRONMENT is production (pass --allow-production to override).")
+    if s.is_production and "--reset" not in sys.argv and s.demo_password == type(s).model_fields["demo_password"].default:
+        sys.exit("Set DEMO_PASSWORD in .env before loading demo data in production: the default one is public.")
     with SessionLocal() as db:
         if "--reset" in sys.argv:
             reset(db)
@@ -411,8 +431,8 @@ def main() -> None:
         load_hub(db)
         load_students(db)
     scored = score_pending()
-    log.info("demo data ready (%s scoring jobs run). Demo students: %s",
-             scored, ", ".join(s["email"] for s in C.STUDENTS))
+    log.info("demo data ready (%s scoring jobs run). Demo accounts: %s",
+             scored, ", ".join([C.TEACHER["email"]] + [st["email"] for st in C.STUDENTS]))
 
 
 if __name__ == "__main__":

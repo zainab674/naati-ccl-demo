@@ -280,11 +280,16 @@ HUB = [
 
 # ------------------------------------------------------------------ students (example.com addresses only)
 
+# A demo teacher; students with "teacher": True are assigned to them, so the teacher's dashboard and review queue
+# have something to show.
+TEACHER = {"email": "demo.teacher@example.com", "first": "Demo", "last": "Teacher"}
+
 STUDENTS = [
-    {"email": "demo.active@example.com", "first": "Demo", "last": "Active", "lote": "fil", "access": "Active",
+    {"email": "demo.active@example.com", "first": "Demo", "last": "Active", "lote": "fil", "access": "Active", "teacher": True,
      "attempts": [("practice", "demo-fil-medical-appointment", "good"), ("practice", "demo-fil-medical-appointment", "excellent"),
                   ("mock", "demo-mock-filipino-1", "mixed")]},
     {"email": "demo.trial@example.com", "first": "Demo", "last": "Trial", "lote": "hi", "access": "Trial", "trial_days": 14,
+     "teacher": True,
      "attempts": [("practice", "demo-hi-pharmacy", "weak")]},
     {"email": "demo.free@example.com", "first": "Demo", "last": "Free", "lote": "zh", "access": "None", "attempts": []},
     {"email": "demo.expired@example.com", "first": "Demo", "last": "Expired", "lote": "ar", "access": "Trial", "trial_days": -1,

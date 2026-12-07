@@ -15,11 +15,20 @@ def test_refuses_production(monkeypatch):
         demo_data.main()
 
 
+def test_production_override_still_needs_a_private_password(monkeypatch):
+    from app.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "environment", "production")
+    monkeypatch.setattr("sys.argv", ["demo_data", "--allow-production"])
+    with pytest.raises(SystemExit, match="DEMO_PASSWORD"):
+        demo_data.main()
+
+
 def test_demo_content_is_marked_and_uses_example_addresses():
     from app import demo_content as C
 
     assert all(d["key"].startswith("demo-") and d["title"].startswith("DEMO") for d in C.DIALOGUES)
-    assert all(s["email"].endswith("@example.com") for s in C.STUDENTS)
+    assert all(s["email"].endswith("@example.com") for s in C.STUDENTS + [C.TEACHER])
     assert {d["lote"] for d in C.DIALOGUES} == {"fil", "hi", "zh", "pa", "ar", "ne", "vi"}
 
 
