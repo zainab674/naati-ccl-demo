@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import type { Faq, PlanContent, PublicPlan, Review } from "@/lib/content";
 import { cx } from "./cx";
+import { HeaderAuthLinks } from "./HeaderAuthLinks";
 import { Logo } from "./Logo";
 import { BrandName } from "./Theme";
 
@@ -39,10 +40,7 @@ export function PublicHeader() {
           <Link href="/#faq" className={navLink}>FAQ</Link>
           <a href={CONTACT_URL} className={navLink}>Contact</a>
         </nav>
-        <div className="flex items-center gap-3">
-          <Link href="/login" className="whitespace-nowrap px-2 py-2 text-[13px] font-semibold uppercase tracking-wide text-brand-600 hover:text-brand-700">Login</Link>
-          <Link href="/signup" className={cx(btnPrimary, "h-9 whitespace-nowrap px-4")}>Start free</Link>
-        </div>
+        <HeaderAuthLinks />
       </div>
     </header>
   );
