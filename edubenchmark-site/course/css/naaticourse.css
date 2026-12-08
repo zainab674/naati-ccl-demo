@@ -1,0 +1,23 @@
+/*
+ * NAATI CCL course page. Almost everything comes from the stylesheets the OET course page already uses
+ * (/css/assets/stylehome61new.css, /course/css/oetcourse2.min.css, /css/price-button.css); this file only covers
+ * what differs: three plan columns instead of four, the sound-wave mark in the top box, and the price text.
+ */
+
+/* Sound-wave mark in place of the OET page's cta.webp */
+.naati-cta-art { display: flex; align-items: center; justify-content: center; }
+.naati-cta-art svg { width: 120px; height: auto; }
+
+/* Three equal plan columns, centred, all the same height on desktop */
+.naati-packages { display: flex; flex-wrap: wrap; justify-content: center; }
+.naati-packages > [class*="col-"] { float: none; display: flex; margin-bottom: 20px; }
+.naati-packages .package-item { display: flex; flex-direction: column; width: 100%; }
+.naati-packages .border_signup { margin-top: auto; padding-bottom: 18px; }
+
+/* Price line: "See price at sign-up" and "Contact us" are text, so keep them a little smaller than a $ amount */
+.naati-packages [data-naati-price] { font-size: 22px; line-height: 1.3; min-height: 40px; }
+
+@media (max-width: 767px) {
+  .naati-packages > [class*="col-"] { width: 100%; }
+  .naati-cta-art svg { width: 90px; }
+}

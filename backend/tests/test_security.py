@@ -87,3 +87,14 @@ def test_no_secrets_committed():
             continue
         hits += [f for _ in pattern.finditer(text)]
     assert hits == []
+
+
+def test_public_get_shares_with_allowed_origins_only(client, monkeypatch):
+    from app import middleware
+    monkeypatch.setattr(middleware, "allowed_origins", lambda: {"https://edubenchmark.com"})
+    r = client.get("/api/public/plans", headers={"Origin": "https://edubenchmark.com"})
+    assert r.headers.get("access-control-allow-origin") == "https://edubenchmark.com"
+    assert "access-control-allow-credentials" not in r.headers
+    assert "access-control-allow-origin" not in client.get("/api/public/plans", headers={"Origin": "https://evil.example"}).headers
+    # Only public reads: logged-in data is never shared cross-origin.
+    assert "access-control-allow-origin" not in client.get("/api/me", headers={"Origin": "https://edubenchmark.com"}).headers

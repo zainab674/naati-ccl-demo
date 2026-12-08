@@ -12,6 +12,8 @@ from starlette.responses import JSONResponse
 from .settings import get_settings
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+# Read-only public data (plans, prices, site content) that the sales page on the main website loads in the browser.
+PUBLIC_READ = "/api/public/"
 CSRF_EXEMPT = ("/api/stripe/webhook",)  # server-to-server, verified by Stripe's signature
 
 
@@ -38,6 +40,12 @@ class SecurityMiddleware(BaseHTTPMiddleware):
             if origin and origin != host_origin and origin not in allowed_origins():
                 return JSONResponse({"detail": "Cross-site request blocked"}, status_code=403)
         response = await call_next(request)
+        # Let an allowed origin (CORS_ORIGINS, e.g. https://edubenchmark.com) read public GET data. No credentials,
+        # so this never exposes anything behind a login.
+        origin = request.headers.get("origin")
+        if request.method == "GET" and request.url.path.startswith(PUBLIC_READ) and origin and origin in allowed_origins():
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Vary"] = "Origin"
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers.setdefault("X-Frame-Options", "DENY")
