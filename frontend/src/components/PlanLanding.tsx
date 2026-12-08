@@ -1,8 +1,12 @@
-import { Check } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { EnrolButton, FaqList, PublicPage, Reviews, Section } from "@/components/public";
+import { cx } from "@/components/cx";
+import {
+  AskUs, btnSignup, courseColumn, CourseCta, CourseHeading, CourseTitleBar, EnrolButton, FaqList, FeatureAccordion,
+  PlanCard, PlanNotes, PublicPage, ReadyBox, Reviews,
+} from "@/components/public";
 import { type Faq, getContent, getPlans, type HomeContent, type PlanContent, type Review } from "@/lib/content";
 
 export async function planMetadata(key: string): Promise<Metadata> {
@@ -11,41 +15,72 @@ export async function planMetadata(key: string): Promise<Metadata> {
     openGraph: { title: c?.seo_title, description: c?.seo_description } };
 }
 
-/** Product landing page: description, what's included, price, reviews, call to action. */
+const PLAN_KEYS = ["self-study", "coaching"] as const;
+
+/**
+ * Product sales page laid out like the course pages on edubenchmark.com (e.g. /course/oet): navy title bar, green
+ * jump links, a call-to-action panel, the feature list, the plan columns, testimonials, FAQ and a last call to action.
+ */
 export default async function PlanLanding({ planKey }: { planKey: string }) {
-  const [c, plans, reviews, faq, home] = await Promise.all([
+  const [c, plans, reviews, faq, home, ...others] = await Promise.all([
     getContent<PlanContent>(planKey), getPlans(), getContent<Review[]>("reviews"), getContent<Faq>("faq"),
-    getContent<HomeContent>("home"),
+    getContent<HomeContent>("home"), ...PLAN_KEYS.map((k) => getContent<PlanContent>(k)),
   ]);
   if (!c) notFound();
   const plan = plans.find((p) => p.key === planKey);
   const contact = !plan || plan.contact_only;
+  const enrol = <EnrolButton planKey={planKey} contact={contact} contactEmail={c.contact_email} label={c.cta} />;
+
+  const links = [
+    { label: "Plans", href: "#plans" },
+    ...(home?.features?.length ? [{ label: "Features", href: "#features" }] : []),
+    ...(reviews?.length ? [{ label: "Reviews", href: "#reviews" }] : []),
+    ...(faq?.length ? [{ label: "FAQ", href: "#faq" }] : []),
+  ];
 
   return (
     <PublicPage disclaimer={home?.disclaimer}>
-      <section className="bg-gradient-to-b from-brand-50 to-white px-4 py-16 sm:px-6 sm:py-20">
-        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[1.4fr_1fr] lg:items-start">
-          <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-brand-600">NAATI CCL practice</p>
-            <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">{c.title}</h1>
-            <p className="mt-4 text-lg text-slate-600">{c.tagline}</p>
-            <p className="mt-6 text-slate-700">{c.description}</p>
-          </div>
-          <div className="rounded-2xl bg-white p-7 shadow-sm ring-1 ring-slate-200">
-            <div className="text-sm font-medium text-slate-500">Price</div>
-            <div className="mt-1 text-3xl font-semibold">
-              {plan?.price_display || <span className="text-lg text-slate-500">{contact ? "Contact us for pricing" : "Shown at checkout"}</span>}
-            </div>
-            <h2 className="mt-6 text-sm font-semibold">What&apos;s included</h2>
-            <ul className="mt-3 space-y-3 text-sm">
-              {c.included.map((f) => <li key={f} className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-brand-600" />{f}</li>)}
-            </ul>
-            <div className="mt-7"><EnrolButton planKey={planKey} contact={contact} contactEmail={c.contact_email} label={c.cta} /></div>
-          </div>
+      <CourseTitleBar title={`NAATI CCL ${c.title}`} links={links} />
+
+      <div className={cx(courseColumn, "px-4 pt-2 sm:px-0")}>
+        <CourseCta
+          heading={c.tagline || `${c.title} with Benchmark`}
+          text="Dialogues and mock tests scored like the real NAATI CCL test: two dialogues, 90 marks, feedback on every deduction."
+          note="English and your community language"
+          cta={<Link href="/signup" className={cx(btnSignup, "h-auto py-2 text-sm")}>Try a free practice dialogue</Link>}
+        />
+        {c.description && <p className="mt-4 px-1 text-sm leading-relaxed text-navy-ink sm:text-[15px]">{c.description}</p>}
+
+        {home?.features?.length ? (
+          <section id="features" className="mt-10 scroll-mt-32"><FeatureAccordion items={home.features} /></section>
+        ) : null}
+      </div>
+
+      <section id="plans" className="scroll-mt-32 px-4 pt-14 sm:px-6">
+        <div className="mx-auto grid max-w-3xl gap-6 pt-3 sm:grid-cols-2">
+          {PLAN_KEYS.map((k, i) => (
+            <PlanCard key={k} plan={plans.find((p) => p.key === k)} content={others[i]} highlight={k === planKey} />
+          ))}
         </div>
+        <PlanNotes />
       </section>
-      {reviews?.length ? <Section title="What students say" muted><Reviews reviews={reviews} /></Section> : null}
-      {faq?.length ? <Section title="Questions"><FaqList faq={faq} /></Section> : null}
+
+      {reviews?.length ? (
+        <section id="reviews" className={cx(courseColumn, "scroll-mt-32 px-4 pt-16 sm:px-0")}>
+          <CourseHeading>Testimonials</CourseHeading>
+          <Reviews reviews={reviews} />
+        </section>
+      ) : null}
+
+      {faq?.length ? (
+        <section id="faq" className={cx(courseColumn, "scroll-mt-32 px-4 pt-16 sm:px-0")}>
+          <CourseHeading>Frequently Asked Questions (FAQ)</CourseHeading>
+          <div className="mt-5"><FaqList faq={faq} /></div>
+          <div className="mt-10"><AskUs email={c.contact_email} /></div>
+        </section>
+      ) : null}
+
+      <div className="px-4 py-14"><ReadyBox cta={enrol} /></div>
     </PublicPage>
   );
 }

@@ -20,6 +20,17 @@
   --color-brand-900: #7c1c23;
   --color-brand-950: #511217;
   --color-ink: #212121;
+  /* Course sales pages, after edubenchmark.com/course/oet: navy title bar and text, deep-green sub-nav,
+     mint plan columns with green sign-up buttons, light-blue FAQ rows, navy footer. */
+  --color-navy: #0c3a5e;
+  --color-navy-ink: #163e73;
+  --color-navy-deep: #0f1b2d;
+  --color-forest: #016249;
+  --color-signup: #1f9a74;
+  --color-signup-dark: #17805f;
+  --color-mint: #f0fbf7;
+  --color-mint-line: #8fd6bc;
+  --color-sky: #eef5fc;
   /* Flatter corners, like the main site: cards and panels are near-square, buttons only slightly rounded. */
   --radius-md: 0.25rem;
   --radius-lg: 0.25rem;
