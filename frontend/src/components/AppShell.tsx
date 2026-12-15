@@ -94,7 +94,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   };
 
   const sidebar = (
-    <nav className="flex h-full flex-col bg-[#212121] px-3 py-5">
+    <nav className="flex h-full flex-col bg-sidebar px-3 py-5">
       <div className="px-2 pb-6"><Link href="/"><Logo light /></Link></div>
       <div className="flex-1 space-y-0.5">
         {nav.map((item) => {

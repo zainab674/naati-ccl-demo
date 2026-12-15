@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The admin's theme (Settings > Theme) is read per request, so a change shows on the next page load.
   const theme = (await getTheme()) ?? DEFAULT_THEME;
-  const css = paletteCss(theme.palette);
+  const css = paletteCss(theme.palette, theme.brand_color);
   return (
     <html lang="en" className={`${openSans.variable} h-full antialiased`}>
       {/* Not `css && ...`: an empty string would render a text node in <head>, break hydration and drop the CSS. */}

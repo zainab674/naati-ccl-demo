@@ -20,6 +20,8 @@
   --color-brand-900: #7c1c23;
   --color-brand-950: #511217;
   --color-ink: #212121;
+  /* App sidebar: charcoal with the default red, the darkest brand shade with any other colour (lib/theme.ts). */
+  --color-sidebar: #212121;
   /* Course sales pages, after edubenchmark.com/course/oet: navy title bar and text, deep-green sub-nav,
      mint plan columns with green sign-up buttons, light-blue FAQ rows, navy footer. */
   --color-navy: #0c3a5e;

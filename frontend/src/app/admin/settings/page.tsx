@@ -162,12 +162,12 @@ function ThemeTab() {
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Preview</div>
         <div className="flex">
-          <div className="w-40 shrink-0 space-y-2 p-4" style={{ background: pal["950"] }}>
+          <div className="w-40 shrink-0 space-y-2 p-4" style={{ background: ok && color.toLowerCase() !== t.defaults.brand_color ? pal["950"] : "#212121" }}>
             <div className="flex items-center gap-2">
               <div className="flex size-7 items-center justify-center rounded-md text-xs font-bold text-white" style={{ background: pal["600"] }}>{name.trim().charAt(0).toUpperCase() || "B"}</div>
               <div className="min-w-0 leading-tight"><div className="truncate text-xs font-semibold text-white">{name || "Name"}</div><div className="truncate text-[10px]" style={{ color: pal["200"] }}>{tagline}</div></div>
             </div>
-            <div className="rounded-md px-2 py-1.5 text-xs font-medium text-white" style={{ background: "rgba(255,255,255,0.1)" }}>Dashboard</div>
+            <div className="rounded-md px-2 py-1.5 text-xs font-medium text-white" style={{ background: pal["600"] }}>Dashboard</div>
             <div className="px-2 py-1.5 text-xs" style={{ color: pal["100"] }}>Practice dialogues</div>
             <div className="px-2 py-1.5 text-xs" style={{ color: pal["100"] }}>Mock tests</div>
           </div>
