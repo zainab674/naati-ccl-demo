@@ -9,10 +9,31 @@
       "autoPort": false
     },
     {
+      "name": "db-5434",
+      "runtimeExecutable": "C:/Program Files/PostgreSQL/18/bin/postgres.exe",
+      "runtimeArgs": ["-D", "backend/data/pgdev", "-p", "5434"],
+      "port": 5434,
+      "autoPort": false
+    },
+    {
+      "name": "api-5434",
+      "runtimeExecutable": "backend/.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--port", "8000", "--reload", "--reload-dir", "backend/app"],
+      "env": {"DATABASE_URL": "postgresql+psycopg://ccl:ccl@localhost:5434/ccl"},
+      "port": 8000
+    },
+    {
       "name": "api",
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
       "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--port", "8000", "--reload", "--reload-dir", "backend/app"],
       "port": 8000
+    },
+    {
+      "name": "naati-page",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-I", "edubenchmark-site/preview.py", "edubenchmark-site", "8091"],
+      "port": 8091,
+      "autoPort": false
     },
     {
       "name": "web",
