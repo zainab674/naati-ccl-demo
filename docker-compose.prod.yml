@@ -73,6 +73,9 @@ services:
       args:
         API_URL: http://backend:8000
         NEXT_PUBLIC_SITE_URL: https://${DOMAIN:?set DOMAIN}
+    # Also needed at run time: server-rendered pages (theme colours, home content, plans) read it per request.
+    environment:
+      API_URL: http://backend:8000
     restart: unless-stopped
     depends_on:
       backend: { condition: service_healthy }

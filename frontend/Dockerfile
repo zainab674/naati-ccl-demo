@@ -16,7 +16,9 @@ RUN npm run build
 
 FROM node:20-alpine AS run
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+# Server components fetch the backend at request time (lib/content.ts), so API_URL must exist at run time too.
+ARG API_URL=http://backend:8000
+ENV API_URL=$API_URL NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
 RUN addgroup -S app && adduser -S app -G app
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
