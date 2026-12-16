@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useUser } from "@/components/AppShell";
 import { Badge, Button, Card, cx, ErrorNote, Field, inputClass, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { api } from "@/lib/api";
+import { sidebarColor } from "@/lib/theme";
 
 type ThemeData = { brand_color: string; name: string; tagline: string; logo_url: string | null; hero_url: string | null; palette: Record<string, string>;
   defaults: { brand_color: string; name: string; tagline: string }; contrast: number; min_contrast: number };
@@ -162,7 +163,7 @@ function ThemeTab() {
       <Card className="overflow-hidden">
         <div className="border-b border-slate-100 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Preview</div>
         <div className="flex">
-          <div className="w-40 shrink-0 space-y-2 p-4" style={{ background: ok && color.toLowerCase() !== t.defaults.brand_color ? pal["950"] : "#212121" }}>
+          <div className="w-40 shrink-0 space-y-2 p-4" style={{ background: (ok ? sidebarColor(color, pal) : null) ?? "var(--color-navy)" }}>
             <div className="flex items-center gap-2">
               <div className="flex size-7 items-center justify-center rounded-md text-xs font-bold text-white" style={{ background: pal["600"] }}>{name.trim().charAt(0).toUpperCase() || "B"}</div>
               <div className="min-w-0 leading-tight"><div className="truncate text-xs font-semibold text-white">{name || "Name"}</div><div className="truncate text-[10px]" style={{ color: pal["200"] }}>{tagline}</div></div>

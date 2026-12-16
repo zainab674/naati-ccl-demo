@@ -10,9 +10,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import require_admin
+from ..deps import CurrentUser, require_admin
 from ..models import Payment, Plan, Subscription
-from ..services import billing
+from ..seed import PLANS_SETTING
+from ..services import billing, platform
 from ..settings import get_settings
 
 router = APIRouter(prefix="/api/admin/plans", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -38,6 +39,11 @@ def plan_admin_dict(db: Session, p: Plan) -> dict:
         "buyable": not p.contact_only and bool(p.stripe_price_id), "active_subscriptions": active_subs,
         "used": _usage(db, p.id) > 0,
     }
+
+
+def _admin_managed(db: Session, cu: CurrentUser) -> None:
+    """From now on the seed leaves plans alone (see seed.py)."""
+    platform.set_value(db, PLANS_SETTING, {**platform.get_value(db, PLANS_SETTING), "admin_managed": True}, cu.id)
 
 
 def _list(db: Session) -> list[dict]:
@@ -89,7 +95,7 @@ def _apply(db: Session, p: Plan, body: PlanIn) -> None:
 
 
 @router.post("")
-def create_plan(body: PlanCreate, db: Session = Depends(get_db)):
+def create_plan(body: PlanCreate, cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
     key = body.key.strip().lower()
     if not KEY_RE.match(key):
         raise HTTPException(400, "Key: lowercase letters, numbers and dashes (it becomes part of the enrol link)")
@@ -100,14 +106,17 @@ def create_plan(body: PlanCreate, db: Session = Depends(get_db)):
     db.add(p)
     db.flush()
     _apply(db, p, PlanIn(**body.model_dump(exclude={"key"}, exclude_unset=True)))
+    _admin_managed(db, cu)
     db.commit()
     return {"plans": _list(db), "id": str(p.id)}
 
 
 @router.patch("/{plan_id}")
-def update_plan(plan_id: uuid.UUID, body: PlanIn, db: Session = Depends(get_db)):
+def update_plan(plan_id: uuid.UUID, body: PlanIn, cu: CurrentUser = Depends(require_admin),
+                db: Session = Depends(get_db)):
     p = db.get(Plan, plan_id) or _missing()
     _apply(db, p, body)
+    _admin_managed(db, cu)
     db.commit()
     return {"plans": _list(db)}
 
@@ -117,7 +126,8 @@ class MoveIn(BaseModel):
 
 
 @router.post("/{plan_id}/move")
-def move_plan(plan_id: uuid.UUID, body: MoveIn, db: Session = Depends(get_db)):
+def move_plan(plan_id: uuid.UUID, body: MoveIn, cu: CurrentUser = Depends(require_admin),
+              db: Session = Depends(get_db)):
     plans = list(db.scalars(select(Plan).order_by(Plan.sort_order, Plan.name)))
     i = next((n for n, x in enumerate(plans) if x.id == plan_id), None)
     if i is None:
@@ -127,16 +137,18 @@ def move_plan(plan_id: uuid.UUID, body: MoveIn, db: Session = Depends(get_db)):
         plans[i], plans[j] = plans[j], plans[i]
     for n, x in enumerate(plans):
         x.sort_order = n + 1
+    _admin_managed(db, cu)
     db.commit()
     return {"plans": _list(db)}
 
 
 @router.delete("/{plan_id}")
-def delete_plan(plan_id: uuid.UUID, db: Session = Depends(get_db)):
+def delete_plan(plan_id: uuid.UUID, cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
     p = db.get(Plan, plan_id) or _missing()
     if _usage(db, p.id):
         raise HTTPException(409, "Students have bought this plan, so it is kept for their records. Hide it instead.")
     db.delete(p)
+    _admin_managed(db, cu)
     db.commit()
     return {"plans": _list(db)}
 

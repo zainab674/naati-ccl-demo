@@ -2,7 +2,7 @@
 
 Staff paste HTML written elsewhere, so the allow-list is broad: headings, layout blocks, tables, figures, inline styles
 (a safe subset of CSS properties), classes, and video embeds from known hosts. Scripts, event handlers, forms and
-positioning that could cover the page stay out."""
+positioning that could cover the page stay out, including the site's own positioning classes."""
 import re
 
 import nh3
@@ -55,9 +55,28 @@ EMBED_HOSTS = re.compile(r"^https://(www\.)?(youtube\.com|youtube-nocookie\.com|
                          r"drive\.google\.com|docs\.google\.com|loom\.com|www\.loom\.com)/", re.I)
 
 
+# Tailwind classes the site's own CSS defines that would let pasted HTML cover or escape the page (e.g. "fixed inset-0
+# z-50"). Matched after any variant prefix such as "lg:" or "!".
+UNSAFE_CLASS = re.compile(r"^-?(fixed|absolute|sticky|relative|static|inset|top|right|bottom|left|start|end|z|"
+                          r"translate|-?translate|scale|rotate|transform|pointer-events|h-screen|w-screen|"
+                          r"min-h-screen|max-h-screen|h-dvh|min-h-dvh|w-dvw|isolate|contents|hidden|invisible|"
+                          r"sr-only|not-sr-only|overflow|backdrop|outline)(-|$)")
+# Permissions an embedded player gets: the same for every embed, whatever the pasted HTML asked for.
+IFRAME_ALLOW = "autoplay; encrypted-media; fullscreen; picture-in-picture"
+
+
+def _safe_classes(value: str) -> str | None:
+    keep = [c for c in value.split() if not UNSAFE_CLASS.match(c.rsplit(":", 1)[-1].lstrip("!"))]
+    return " ".join(keep) or None
+
+
 def _filter(tag: str, attr: str, value: str) -> str | None:
     if tag == "iframe" and attr == "src" and not EMBED_HOSTS.match(value):
         return None
+    if tag == "iframe" and attr == "allow":
+        return IFRAME_ALLOW
+    if attr == "class":
+        return _safe_classes(value)
     return value
 
 
@@ -65,5 +84,5 @@ def sanitize(html: str) -> str:
     cleaned = nh3.clean(html or "", tags=TAGS, attributes=ATTRIBUTES, attribute_filter=_filter,
                         filter_style_properties=STYLE_PROPERTIES, url_schemes={"http", "https", "mailto", "tel"},
                         link_rel="noopener noreferrer nofollow")
-    # An iframe whose src was dropped would show an empty box.
-    return re.sub(r"<iframe(?![^>]*\ssrc=)[^>]*>\s*</iframe>", "", cleaned)
+    # An iframe whose src was dropped would show an empty box (with or without text inside).
+    return re.sub(r"<iframe(?![^>]*\ssrc=)[^>]*>.*?</iframe>", "", cleaned, flags=re.S | re.I)

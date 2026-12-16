@@ -33,7 +33,7 @@ export default function CourseOverview() {
         {c.banner_url && <img src={c.banner_url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
         <div className="relative flex flex-1 flex-col gap-3">
           <div className="text-xs font-bold tracking-widest">COURSE OVERVIEW</div>
-          <h1 className="max-w-3xl text-3xl font-bold sm:text-4xl">{c.title}</h1>
+          <h1 className="max-w-3xl text-3xl font-bold text-white sm:text-4xl">{c.title}</h1>
           {c.description && <p className="max-w-3xl text-base opacity-90">{c.description}</p>}
           <div className="mt-auto flex flex-wrap items-center gap-5 pt-3">
             <span className="text-sm">{percent}% completed{c.duration_minutes ? ` · ${formatDuration(c.duration_minutes)}` : ""}</span>

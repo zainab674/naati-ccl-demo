@@ -36,7 +36,7 @@ def test_wrong_script_detection():
 
 
 class FakeSTT(stt.STTProvider):
-    name = "fake"
+    name = "groq"  # stands in for Groq: the per-language model names in config/stt.yaml are Groq's
 
     def __init__(self, texts):
         self.texts, self.calls = list(texts), []

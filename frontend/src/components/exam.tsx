@@ -20,16 +20,17 @@ import { cx } from "./ui";
 
 export type ViewMode = "default" | "dark" | "contrast";
 const MODES: Record<ViewMode, Record<string, string>> = {
-  // Our brand red (globals.css --color-brand-*) in place of the online test's teal and green (client, 2026-12-16).
+  // Our brand colour (globals.css --color-brand-*) in place of the online test's teal and green (client, 2026-12-16).
+  // White text sits only on shade 600 or darker, which Settings > Theme keeps at 4.5:1 contrast or more.
   default: {
     bg: "#ffffff", text: "#282c2e", head: "#ffffff", line: "var(--color-brand-600)", accent: "var(--color-brand-600)", "on-accent": "#ffffff",
     heading: "var(--color-brand-600)", border: "#e3e4e4", panel: "#f2f2f2", track: "#ececec", strip: "var(--color-brand-300)", todo: "#eceeee",
     muted: "#535658", outline: "#3c3d3f", off: "#d4d5d5", wave: "#9a9c9d", hover: "#f6f7f7", finish: "var(--color-brand-800)",
   },
   dark: {
-    bg: "#282c2e", text: "#eeeeef", head: "#35393b", line: "var(--color-brand-500)", accent: "var(--color-brand-500)", "on-accent": "#ffffff",
+    bg: "#282c2e", text: "#eeeeef", head: "#35393b", line: "var(--color-brand-500)", accent: "var(--color-brand-600)", "on-accent": "#ffffff",
     heading: "var(--color-brand-400)", border: "#43484a", panel: "#35393b", track: "#3a3e40", strip: "var(--color-brand-700)", todo: "#43484a",
-    muted: "#b9bbbc", outline: "#eeeeef", off: "#5b6062", wave: "#8c9091", hover: "#33373a", finish: "var(--color-brand-400)",
+    muted: "#b9bbbc", outline: "#eeeeef", off: "#5b6062", wave: "#8c9091", hover: "#33373a", finish: "var(--color-brand-700)",
   },
   contrast: {
     bg: "#000000", text: "#ffffff", head: "#000000", line: "#ffffff", accent: "#ffff00", "on-accent": "#000000", heading: "#ffff00",

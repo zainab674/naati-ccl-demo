@@ -54,6 +54,10 @@ DEFAULT_THEME = {"brand_color": "#17805f", "name": "Benchmark Education", "tagli
 # generated palette.
 DEFAULT_PALETTE = {50: "#edf8f4", 100: "#d3efe5", 200: "#a8dfcc", 300: "#6fcaae", 400: "#3dba95", 500: "#20ad87",
                    600: "#17805f", 700: "#136b4f", 800: "#105741", 900: "#0d4736", 950: "#072a20"}
+# Benchmark red, the default until 2026-12-16 and a Settings preset: keeps its hand-tuned palette when saved.
+RED_PALETTE = {50: "#fcf1f1", 100: "#f9e0e2", 200: "#f3c1c4", 300: "#ea989e", 400: "#e16a73", 500: "#db4953",
+               600: "#d6303c", 700: "#b62933", 800: "#96222a", 900: "#7c1c23", 950: "#511217"}
+TUNED_PALETTES = {DEFAULT_THEME["brand_color"]: DEFAULT_PALETTE, "#d6303c": RED_PALETTE}
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 # Shade -> how much white (+) or black (-) to mix into the chosen colour, which is used as shade 600.
 MIX = {50: 0.93, 100: 0.85, 200: 0.70, 300: 0.50, 400: 0.28, 500: 0.12, 600: 0, 700: -0.15, 800: -0.30, 900: -0.42,
@@ -70,8 +74,8 @@ def _hex(rgb) -> str:
 
 
 def palette(color: str) -> dict[int, str]:
-    if color.lower() == DEFAULT_THEME["brand_color"]:
-        return dict(DEFAULT_PALETTE)
+    if color.lower() in TUNED_PALETTES:
+        return dict(TUNED_PALETTES[color.lower()])
     base = _rgb(color)
     out = {}
     for shade, m in MIX.items():

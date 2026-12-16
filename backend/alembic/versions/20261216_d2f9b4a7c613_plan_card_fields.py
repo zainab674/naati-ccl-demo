@@ -28,6 +28,11 @@ def upgrade() -> None:
     op.add_column('plans', sa.Column('highlight', sa.Boolean(), server_default=sa.false(), nullable=False))
 
     content = json.loads(CONTENT.read_text(encoding="utf-8")) if CONTENT.exists() else {}
+    # Saved site content (site_content rows) wins over the file, as in routers/public.get_content.
+    site = sa.table('site_content', sa.column('key', sa.String), sa.column('value', sa.JSON))
+    for key, value in op.get_bind().execute(sa.select(site.c.key, site.c.value)).all():
+        if isinstance(value, dict):
+            content[key] = value
     plans = sa.table('plans', sa.column('key', sa.String), sa.column('name', sa.String), sa.column('tagline', sa.String),
                      sa.column('cta_label', sa.String), sa.column('contact_email', sa.String),
                      sa.column('features', sa.JSON), sa.column('description', sa.Text), sa.column('highlight', sa.Boolean))

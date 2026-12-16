@@ -14,7 +14,9 @@ from sqlalchemy.orm import Session
 from .db import SessionLocal
 from .models import (ContentStatus, Course, Language, LanguageScoringConfig, LanguageType, Plan, SiteContent, Topic, User,
                      UserRole)
+from .routers.public import get_content
 from .seed_languages import LANGUAGES, SCORING
+from .services import platform
 from .security import hash_password, verify_password
 from .services.languages import get_or_create_pair
 from .settings import get_settings
@@ -34,9 +36,21 @@ LAUNCH_COURSES = [
 ]
 
 PLANS = [
-    {"key": "self-study", "name": "Self-Study", "sort_order": 1, "contact_only": False},
+    {"key": "self-study", "name": "Self-Study", "sort_order": 1, "contact_only": False, "highlight": True},
     {"key": "coaching", "name": "Coaching", "sort_order": 2, "contact_only": True},
 ]
+PLANS_SETTING = "plans"  # {"admin_managed": true} once an admin has changed plans
+
+
+def _fill_plan_card(db: Session, plan: Plan) -> None:
+    """A new default plan starts with the card text from the site content (as migration d2f9b4a7c613 does)."""
+    c = get_content(db, plan.key) or {}
+    plan.name = (c.get("title") or plan.name)[:100]
+    plan.tagline = (c.get("tagline") or "")[:200]
+    plan.cta_label = (c.get("cta") or "")[:60]
+    plan.contact_email = (c.get("contact_email") or "")[:200]
+    plan.description = c.get("description") or ""
+    plan.features = list(c.get("included") or [])
 
 
 def seed(db: Session) -> None:
@@ -68,16 +82,19 @@ def seed(db: Session) -> None:
                           status=ContentStatus.DRAFT, language_pair_id=pair.id if pair else None))
             log.info("created draft course %s", spec["key"])
 
-    prices = {"self-study": s.stripe_price_self_study, "coaching": s.stripe_price_coaching}
-    for spec in PLANS:
-        plan = db.scalar(select(Plan).where(Plan.key == spec["key"]))
-        if not plan:
-            plan = Plan(**spec)
-            db.add(plan)
-        # The env price is only a starting value: once set, admins manage it in Admin > Plans and pricing.
-        if prices[spec["key"]] and not plan.stripe_price_id:
-            plan.stripe_price_id = prices[spec["key"]]
-            plan.contact_only = False
+    # Default plans and their env Stripe prices apply until an admin first changes plans in Admin > Plans and
+    # pricing; after that the seed leaves plans alone (no re-creating a deleted plan, no restoring a removed price).
+    if not platform.get_value(db, PLANS_SETTING).get("admin_managed"):
+        prices = {"self-study": s.stripe_price_self_study, "coaching": s.stripe_price_coaching}
+        for spec in PLANS:
+            plan = db.scalar(select(Plan).where(Plan.key == spec["key"]))
+            if not plan:
+                plan = Plan(**spec)
+                _fill_plan_card(db, plan)
+                db.add(plan)
+            if prices[spec["key"]]:
+                plan.stripe_price_id = prices[spec["key"]]
+                plan.contact_only = False
 
     if s.admin_email and s.admin_password:
         email = s.admin_email.strip().lower()

@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
 from ..deps import CurrentUser, require_staff
@@ -47,7 +47,9 @@ def course_dict(c: Course, lessons: bool = False) -> dict:
 
 
 def _course(db: Session, course_id: uuid.UUID, cu: CurrentUser) -> Course:
-    return teachers.ensure_edits_course(cu.user, db.get(Course, course_id))
+    # Lessons and their links in two queries: the editor lists every lesson with its links.
+    return teachers.ensure_edits_course(cu.user, db.get(
+        Course, course_id, options=[selectinload(Course.lessons).selectinload(Lesson.links)]))
 
 
 def _lesson(db: Session, lesson_id: uuid.UUID, cu: CurrentUser) -> Lesson:

@@ -4,6 +4,7 @@ downloads, with the lesson's own access checks."""
 import logging
 import shutil
 import uuid
+from pathlib import PurePath
 from urllib.parse import quote
 
 from fastapi import HTTPException
@@ -15,7 +16,7 @@ from ..jobs import enqueue, handler
 from ..models import Lesson, LessonLink
 from ..settings import get_settings
 from .media_ingest import DownloadError, download
-from .resources import ResourceError, check_file
+from .resources import FILE_TYPES, ResourceError, check_file
 from .storage import get_storage
 
 log = logging.getLogger(__name__)
@@ -110,7 +111,9 @@ def fetch_lesson_file(payload: dict) -> None:
             src = work / "file"
             download(payload["url"], src)
             name = payload["url"].split("?")[0].rsplit("/", 1)[-1] or "lesson.pdf"
-            if "." not in name:
+            # A link such as get.aspx?id=5 or handout-v1.2 has no usable file type: it is a PDF handout (the
+            # content check below still has to agree).
+            if PurePath(name).suffix.lower() not in FILE_TYPES:
                 name += ".pdf"
             old = [x for x in lesson.links if x.source_url]
             add_file(lesson, name, src.read_bytes(), source_url=payload["url"])

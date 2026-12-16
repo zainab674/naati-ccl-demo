@@ -33,21 +33,24 @@ def transcribe_segment(db: Session, sa: SegmentAttempt, work_dir: Path | None = 
     hint = stt_language.hint(target)
     lang_cfg = stt_language.settings_for(target)
     provider = get_stt(mock_answer(sa))
+    # The model names in config/stt.yaml and STT_FALLBACK_MODEL are Groq's; other providers use their own default.
+    groq = provider.name == "groq"
+    model = lang_cfg.get("model") if groq else None
+    retry_model = (lang_cfg.get("retry_model") or get_settings().stt_fallback_model) if groq else None
     run = AIScoringRun(segment_attempt_id=sa.id, source_language_id=sa.source_language_id,
                        target_language_id=sa.target_language_id, kind="stt", provider=provider.name,
-                       model=lang_cfg.get("model") or provider.model_name(),
+                       model=model or provider.model_name(),
                        request_data={"language": hint, "audio_key": sa.audio_user, "bytes": len(raw)})
     db.add(run)
     script_note = None
     try:
-        t = provider.transcribe(flac, hint, model=lang_cfg.get("model"))
+        t = provider.transcribe(flac, hint, model=model)
         wrong = stt_language.wrong_script(t.text, target)
         if wrong:
             # Wrong writing system (e.g. Punjabi written as Hindi): once more with the retry model and a priming prompt.
             script_note = {"first_try_script": wrong, "retried": True, "script_mismatch": True}
             try:
-                retry = provider.transcribe(flac, hint, prompt=lang_cfg.get("prompt", ""),
-                                            model=lang_cfg.get("retry_model") or get_settings().stt_fallback_model)
+                retry = provider.transcribe(flac, hint, prompt=lang_cfg.get("prompt", ""), model=retry_model)
             except STTError as e:  # keep the first transcript, flagged
                 script_note["retry_error"] = str(e)[:300]
             else:

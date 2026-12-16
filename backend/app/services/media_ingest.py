@@ -174,9 +174,10 @@ def ingest_intro(payload: dict) -> None:
         db.commit()
         work = settings.scratch_dir / f"intro-{d.id.hex[:12]}-{uuid.uuid4().hex[:6]}"
         work.mkdir(parents=True, exist_ok=True)
+        source_url = d.intro_source_url
         try:
             src = work / "source"
-            audio_hash = download(d.intro_source_url, src)
+            audio_hash = download(source_url, src)
             if not (audio_hash == d.intro_audio_hash and d.intro_audio_file
                     and storage.exists(f"{d.intro_audio_file}/index.m3u8")):
                 prefix = f"media/intro/{d.id}/{audio_hash[:12]}"
@@ -184,6 +185,14 @@ def ingest_intro(payload: dict) -> None:
                 duration = media_pipeline.package_hls(src, out, append_chime=False)
                 for f in sorted(out.iterdir()):
                     storage.put(f"{prefix}/{f.name}", f.read_bytes(), CONTENT_TYPES.get(f.suffix))
+                db.refresh(d)
+                if d.intro_source_url != source_url:
+                    # The admin changed or removed the intro while this ran: drop this result (a newer job, if any,
+                    # does the new one).
+                    if prefix != d.intro_audio_file:
+                        storage.delete_prefix(prefix)
+                    _report(payload.get("import_job_id"), ok=True)
+                    return
                 old = d.intro_audio_file
                 d.intro_audio_file, d.intro_audio_hash, d.intro_duration_seconds = prefix, audio_hash, duration
                 if old and old != prefix:

@@ -66,7 +66,7 @@ export default function CourseEditor() {
     if (!confirm(`Delete the lesson "${l.title}" for good? Its text, Links and Downloads files and students' completion ticks are removed. This cannot be undone. (To hide it but keep it, set its status to Archived.)`)) return;
     setMsg({});
     try {
-      apply(await api<Course>(`/admin/lessons/${l.id}`, { method: "DELETE" }));
+      setC(await api<Course>(`/admin/lessons/${l.id}`, { method: "DELETE" }));  // keeps unsaved course details
       if (selected === l.id) setSelected(null);
       setMsg({ ok: "Lesson deleted." });
     } catch (e) { setMsg({ err: (e as Error).message }); }

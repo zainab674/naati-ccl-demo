@@ -64,7 +64,7 @@ class Dlg:
     description: str
     instructions: str
     is_free: bool | None
-    intro_audio_url: str = ""
+    intro_audio_url: str | None = None  # None: the CSV has no intro_audio_url column (keep what is set)
     segments: dict[int, Seg] = field(default_factory=OrderedDict)
 
 
@@ -152,7 +152,7 @@ def parse(db: Session, data: bytes, check_remote: bool = True) -> tuple[Report, 
             dialogues[key] = Dlg(key=key, title=row["dialogue_title"], topic=row["topic"], difficulty=difficulty,
                                  lote_code=lote_code, description=row.get("description", ""),
                                  instructions=row.get("instructions", ""), is_free=is_free,
-                                 intro_audio_url=row.get("intro_audio_url", ""))
+                                 intro_audio_url=row.get("intro_audio_url"))
             first_dialogue_row[key] = row
             if row["topic"].lower() not in topics:
                 report.warn(r, "topic", f"New topic '{row['topic']}' will be created")
@@ -268,7 +268,7 @@ def commit(db: Session, dialogues: list[Dlg], created_by=None) -> dict:
         if d.is_free is not None:
             _set(dialogue, changes, is_free=d.is_free)
         # Introduction audio (played before Segment 1): (re)process when the URL changed or never finished.
-        if dialogue.intro_source_url != d.intro_audio_url:
+        if d.intro_audio_url is not None and dialogue.intro_source_url != d.intro_audio_url:
             dialogue.intro_source_url, dialogue.intro_audio_hash = d.intro_audio_url, ""
             changes.append("intro")
             if not d.intro_audio_url:

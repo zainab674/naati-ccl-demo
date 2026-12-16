@@ -24,10 +24,11 @@ export default async function PlanLanding({ planKey }: { planKey: string }) {
     getContent<PlanContent>(planKey), getPlans(), getContent<Review[]>("reviews"), getContent<Faq>("faq"),
     getContent<HomeContent>("home"), ...PLAN_PAGES.map((k) => getContent<PlanContent>(k)),
   ]);
-  if (!c) notFound();
   const plan = plans.find((p) => p.key === planKey);
-  const contact = !plan || plan.contact_only;
-  const enrol = <EnrolButton planKey={planKey} contact={contact} contactEmail={c.contact_email} label={c.cta} />;
+  // A plan the admin hid (Admin > Plans and pricing) has no sales page.
+  if (!c || !plan) notFound();
+  const enrol = <EnrolButton planKey={planKey} contact={plan.contact_only} contactEmail={plan.contact_email || c.contact_email}
+    label={plan.cta_label || c.cta} />;
 
   const links = [
     { label: "Plans", href: "#plans" },
@@ -57,7 +58,7 @@ export default async function PlanLanding({ planKey }: { planKey: string }) {
       <section id="plans" className="scroll-mt-32 px-4 pt-14 sm:px-6">
         <div className={cx("mx-auto grid gap-6 pt-3", plans.length >= 3 ? "max-w-5xl" : "max-w-3xl", planGrid(plans.length))}>
           {plans.map((p) => (
-            <PlanCard key={p.key} plan={p} content={others[PLAN_PAGES.indexOf(p.key)] ?? null} highlight={p.key === planKey} />
+            <PlanCard key={p.key} plan={p} content={others[PLAN_PAGES.indexOf(p.key)] ?? null} />
           ))}
         </div>
         <PlanNotes />

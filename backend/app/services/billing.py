@@ -277,7 +277,8 @@ def _on_invoice_paid(db: Session, invoice: dict, created: datetime | None = None
         # A paid renewal (e.g. a successful retry after a failed payment) restores access.
         user.subscription_status, user.access_expires_at = SubscriptionStatus.ACTIVE, None
         row.last_event_at = created or row.last_event_at
-    plan = _plan_for(db, invoice)
+    # Renewal invoices carry no plan_key; the subscription row knows the plan even after an admin changes its price.
+    plan = _plan_for(db, invoice) or (row.plan if row else None)
     payment = _record_payment(db, user, plan, invoice_id=invoice.get("id"),
                               payment_intent=invoice.get("payment_intent"), amount=invoice.get("amount_paid"),
                               currency=invoice.get("currency"), receipt_url=invoice.get("hosted_invoice_url", ""))

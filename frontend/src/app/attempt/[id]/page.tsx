@@ -443,7 +443,14 @@ export default function Player() {
     setProgress(0);
     const audio = audioRef.current!;
     hlsRef.current?.destroy();
-    const failed = (msg: string) => { afterIntro.current = null; setIntro(false); setError(msg); setPhase("idle"); };
+    const failed = (msg: string) => {
+      const segment = afterIntro.current;
+      afterIntro.current = null;
+      setIntro(false);
+      // The introduction could not play: go on to the segment (this Start already counted as its first play).
+      if (segment && segment !== url) { playAudio(segment); return; }
+      setError(msg); setPhase("idle");
+    };
     if (Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
       audio.volume = volume;
@@ -568,7 +575,9 @@ export default function Player() {
   const cells: FooterCell[] = pages.map((_, i) => ({ state: i === idx ? "current" : i < idx || visited.has(i) ? "done" : "todo" }));
   // Page headings as the client asked (2026-12-16): Information 1, Information 2, Segment 1..n, End of Dialogue.
   const pageLabel = (p: Page, i: number) => p.kind === "info1" ? "Information 1" : p.kind === "info2" ? "Information 2"
-    : p.kind === "summary" ? (st.kind === "mock" ? "End of Test" : "End of Dialogue") : `Segment ${i - 1}`;
+    : p.kind === "summary" ? (st.kind === "mock" ? "End of Test" : "End of Dialogue")
+    // The segment's own number, as on the results page (it restarts in each dialogue of a mock test).
+    : `${st.dialogues.length > 1 ? `Dialogue ${p.d + 1}, ` : ""}Segment ${st.dialogues[p.d]?.segments[p.s]?.number ?? i - 1}`;
   const title = pageLabel(page, idx);
   const repeatRule = maxRepeats === 0 ? "Segments cannot be repeated in this test."
     : `You are permitted ${maxRepeats === 1 ? "one segment repeat" : `${maxRepeats} segment repeats`} per dialogue without penalty.`;

@@ -130,7 +130,9 @@ def update_dialogue(dialogue_id: uuid.UUID, body: DialogueIn, db: Session = Depe
         url = (body.intro_audio_url or "").strip()
         if url and not valid_url(url):
             raise HTTPException(400, "The introduction audio must be a full http(s) link to an audio file")
-        if url != d.intro_source_url or (url and d.intro_media_status != "ready"):
+        # Re-run only for a new link or one that failed: a save while it is queued or running would start a second
+        # job packaging into the same folder.
+        if url != d.intro_source_url or (url and d.intro_media_status not in ("ready", "pending", "processing")):
             d.intro_source_url, d.intro_audio_hash = url, ""
             media_ingest.enqueue_intro(db, d)
     db.commit()

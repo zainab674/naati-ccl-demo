@@ -60,10 +60,13 @@ body {
   color: var(--color-ink);
 }
 
-/* Signed-in platform (AppShell): system font, Montserrat headings, OET grey background. */
-.app-ui { font-family: var(--font-app); background: #f5f6f7; }
-.app-ui :where(h1, h2, h3) { font-family: var(--font-heading); }
-.app-ui :where(h1) { color: var(--color-oet-heading); }
+/* Signed-in platform (AppShell): system font, Montserrat headings, OET grey background. In the base layer, so any
+   utility class on an element (text-white on a banner title, font-mono...) still wins. */
+@layer base {
+  .app-ui { font-family: var(--font-app); background: #f5f6f7; }
+  .app-ui :where(h1, h2, h3) { font-family: var(--font-heading); }
+  .app-ui :where(h1) { color: var(--color-oet-heading); }
+}
 
 
 @keyframes bar {

@@ -141,7 +141,13 @@ function PlanEditor({ plan, checkoutMode, stripeConfigured, onSaved, onDeleted }
 
   const run = async (name: string, fn: () => Promise<{ plans: AdminPlan[] }>, done: string) => {
     setBusy(name); setError(""); setOk("");
-    try { onSaved((await fn()).plans); setOk(done); } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
+    try {
+      const { plans } = await fn();
+      // Show what the server saved (trimmed text, empty lines dropped), so the form is no longer "changed".
+      const saved = plans.find((p) => p.id === plan.id);
+      if (saved) setF(toDraft(saved));
+      onSaved(plans); setOk(done);
+    } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
   };
 
   const save = () => run("save", () => api(`/admin/plans/${plan.id}`, { method: "PATCH", json: {
