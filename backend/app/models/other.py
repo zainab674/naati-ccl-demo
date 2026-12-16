@@ -227,6 +227,7 @@ class PlayGrant(IdMixin, Base):
     session_id: Mapped[str] = mapped_column(String(40))
     expires_at: Mapped[datetime]
     key_fetches: Mapped[int] = mapped_column(default=0)
+    part: Mapped[str] = mapped_column(String(10), default="segment", server_default="segment")  # segment | intro
 
 
 class SecurityEvent(IdMixin, Base):

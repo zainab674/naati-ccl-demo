@@ -19,6 +19,7 @@ type Detail = {
   id: string; key: string; title: string; topic_id: string | null; difficulty: string; status: string; is_free: boolean;
   version: number; description: string; instructions: string; maximum_score: number; passing_score: number;
   sort_order: number; publish_problems: string[]; segments: Seg[]; language_pair: string;
+  intro_audio_url: string; intro_media_status: string; intro_media_error: string; intro_duration_seconds: number | null;
 };
 
 export default function DialogueEditor() {
@@ -32,7 +33,8 @@ export default function DialogueEditor() {
   const apply = useCallback((x: Detail) => {
     setD(x);
     setForm({ title: x.title, description: x.description, instructions: x.instructions, topic_id: x.topic_id,
-      difficulty: x.difficulty, is_free: x.is_free, maximum_score: x.maximum_score, passing_score: x.passing_score, sort_order: x.sort_order });
+      difficulty: x.difficulty, is_free: x.is_free, maximum_score: x.maximum_score, passing_score: x.passing_score, sort_order: x.sort_order,
+      intro_audio_url: x.intro_audio_url });
   }, []);
   useEffect(() => {
     api<Detail>(`/admin/dialogues/${id}`).then(apply).catch((e) => setMsg({ err: e.message }));
@@ -91,6 +93,17 @@ export default function DialogueEditor() {
             <textarea className={cx(inputClass, "h-20 py-2")} value={form.description ?? ""} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
           <label className="block sm:col-span-2"><span className="text-sm font-medium text-slate-700">Instructions (shown on each segment page)</span>
             <textarea className={cx(inputClass, "h-20 py-2")} value={form.instructions ?? ""} onChange={(e) => setForm({ ...form, instructions: e.target.value })} /></label>
+          <div className="sm:col-span-2">
+            <Field label="Introduction audio URL (optional)" placeholder="https://…/intro.mp3" value={form.intro_audio_url ?? ""}
+              onChange={(e) => setForm({ ...form, intro_audio_url: e.target.value })} />
+            <p className="mt-1 text-xs text-slate-500">
+              The introduction read before the dialogue (&ldquo;This dialogue is between &hellip;&rdquo;). It plays once when the
+              student starts Segment 1, before the segment audio. Leave empty for none.
+              {d.intro_media_status && <> Audio: <Badge tone={d.intro_media_status === "ready" ? "green" : d.intro_media_status === "failed" ? "red" : "amber"}>{d.intro_media_status}</Badge>
+                {d.intro_duration_seconds ? ` ${Math.round(d.intro_duration_seconds)} s` : ""}
+                {d.intro_media_error && <span className="text-rose-700"> {d.intro_media_error}</span>}</>}
+            </p>
+          </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.is_free} onChange={(e) => setForm({ ...form, is_free: e.target.checked })} className="accent-brand-600" /> Free (open to students without a plan)</label>
           <div className="text-right"><Button onClick={() => save(form, "details")} loading={busy === "details"}>Save details</Button></div>
         </div>

@@ -110,8 +110,9 @@ def commit(job_id: uuid.UUID, cu: CurrentUser = Depends(require_admin), db: Sess
         db.commit()
         raise HTTPException(500, job.error) from e
     media_ids = counts.pop("media_segment_ids", [])
+    intro_ids = counts.pop("intro_dialogue_ids", [])
     job = db.get(ImportJob, job_id)
     job.counts, job.committed_at = counts, utcnow()
-    media_ingest.enqueue_for_import(db, job, media_ids)  # background: download, encrypt, store
+    media_ingest.enqueue_for_import(db, job, media_ids, intro_ids)  # background: download, encrypt, store
     db.commit()
     return job_dict(job)

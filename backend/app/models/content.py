@@ -57,6 +57,14 @@ class Dialogue(IdMixin, Base):
     sort_order: Mapped[int] = mapped_column(default=0)
     version: Mapped[int] = mapped_column(default=1)
     is_free: Mapped[bool] = mapped_column(default=False)
+    # Introduction read before Segment 1 ("This dialogue is between ..."), played once at the start of Segment 1.
+    # intro_media_status: "" = no introduction; else pending|processing|ready|failed, as for segments.
+    intro_source_url: Mapped[str] = mapped_column(String(1000), default="", server_default="")
+    intro_audio_file: Mapped[str] = mapped_column(String(300), default="", server_default="")  # HLS storage prefix
+    intro_audio_hash: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    intro_media_status: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    intro_media_error: Mapped[str] = mapped_column(Text, default="", server_default="")
+    intro_duration_seconds: Mapped[float | None] = mapped_column(nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     topic = relationship("Topic", lazy="joined")

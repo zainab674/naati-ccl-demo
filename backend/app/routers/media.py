@@ -56,7 +56,10 @@ def media(grant_id: str, filename: str, request: Request, exp: int = 0, sig: str
         _deny(db, 429, "rate_limited", filename, cu.id, ip)
 
     seg_attempt = db.get(SegmentAttempt, grant.segment_attempt_id)
-    base = seg_attempt.segment.audio_file
+    # An "intro" grant unlocks the dialogue's introduction (played before Segment 1), otherwise the segment itself.
+    base = seg_attempt.segment.dialogue.intro_audio_file if grant.part == "intro" else seg_attempt.segment.audio_file
+    if not base:
+        raise HTTPException(404, "Not found")
     storage = get_storage()
     if filename == "index.m3u8":
         playlist = (storage.get(f"{base}/index.m3u8") or b"").decode("utf-8")

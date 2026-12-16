@@ -12,13 +12,14 @@ from sqlalchemy.orm import Session
 
 from ..db import SessionLocal
 from ..jobs import enqueue, handler, on_failure
-from ..models import ImportJob, ImportStatus, Segment
+from ..models import Dialogue, ImportJob, ImportStatus, Segment
 from ..settings import get_settings
 from . import media_pipeline
 from .storage import get_storage
 
 log = logging.getLogger("media_ingest")
 JOB_KIND = "ingest_segment_media"
+INTRO_JOB_KIND = "ingest_dialogue_intro"
 CONTENT_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t", ".key": "application/octet-stream"}
 
 
@@ -45,11 +46,14 @@ def download(url: str, dest: Path) -> str:
     return digest.hexdigest()
 
 
-def enqueue_for_import(db: Session, job: ImportJob, segment_ids: list[str]) -> None:
+def enqueue_for_import(db: Session, job: ImportJob, segment_ids: list[str], intro_dialogue_ids: list[str] = ()) -> None:
     for sid in segment_ids:
         enqueue(db, JOB_KIND, {"segment_id": sid, "import_job_id": str(job.id)})
-    job.progress = {"media_total": len(segment_ids), "media_done": 0, "media_failed": 0, "failures": []}
-    job.status = ImportStatus.PROCESSING_MEDIA if segment_ids else ImportStatus.COMPLETED
+    for did in intro_dialogue_ids:
+        enqueue(db, INTRO_JOB_KIND, {"dialogue_id": did, "import_job_id": str(job.id)})
+    total = len(segment_ids) + len(intro_dialogue_ids)
+    job.progress = {"media_total": total, "media_done": 0, "media_failed": 0, "failures": []}
+    job.status = ImportStatus.PROCESSING_MEDIA if total else ImportStatus.COMPLETED
 
 
 def _report(import_job_id: str | None, ok: bool, segment_label: str = "", error: str = "") -> None:
@@ -132,5 +136,72 @@ def ingest_failed(payload: dict, error: str) -> None:
             return
         seg.media_status, seg.media_error = "failed", error.splitlines()[0][:500]
         label = _label(seg)
+        db.commit()
+    _report(payload.get("import_job_id"), ok=False, segment_label=label, error=error.splitlines()[0])
+
+
+# ------------------------------------------------------------------ dialogue introduction
+
+def enqueue_intro(db: Session, dialogue: Dialogue) -> None:
+    """(Re)process a dialogue's introduction audio in the background, or clear it when the URL was removed."""
+    if not dialogue.intro_source_url:
+        clear_intro(dialogue)
+        return
+    dialogue.intro_media_status, dialogue.intro_media_error = "pending", ""
+    enqueue(db, INTRO_JOB_KIND, {"dialogue_id": str(dialogue.id)})
+
+
+def clear_intro(dialogue: Dialogue) -> None:
+    """The introduction was removed: forget it and delete its stored audio."""
+    old = dialogue.intro_audio_file
+    dialogue.intro_audio_file = dialogue.intro_audio_hash = dialogue.intro_media_error = ""
+    dialogue.intro_media_status, dialogue.intro_duration_seconds = "", None
+    if old:
+        get_storage().delete_prefix(old)
+
+
+@handler(INTRO_JOB_KIND)
+def ingest_intro(payload: dict) -> None:
+    """Same protected HLS package as a segment, without the end chime (the segment that follows has its own)."""
+    settings = get_settings()
+    storage = get_storage()
+    with SessionLocal() as db:
+        d = db.get(Dialogue, uuid.UUID(payload["dialogue_id"]))
+        if not d or not d.intro_source_url:
+            _report(payload.get("import_job_id"), ok=True)
+            return
+        d.intro_media_status, d.intro_media_error = "processing", ""
+        db.commit()
+        work = settings.scratch_dir / f"intro-{d.id.hex[:12]}-{uuid.uuid4().hex[:6]}"
+        work.mkdir(parents=True, exist_ok=True)
+        try:
+            src = work / "source"
+            audio_hash = download(d.intro_source_url, src)
+            if not (audio_hash == d.intro_audio_hash and d.intro_audio_file
+                    and storage.exists(f"{d.intro_audio_file}/index.m3u8")):
+                prefix = f"media/intro/{d.id}/{audio_hash[:12]}"
+                out = work / "hls"
+                duration = media_pipeline.package_hls(src, out, append_chime=False)
+                for f in sorted(out.iterdir()):
+                    storage.put(f"{prefix}/{f.name}", f.read_bytes(), CONTENT_TYPES.get(f.suffix))
+                old = d.intro_audio_file
+                d.intro_audio_file, d.intro_audio_hash, d.intro_duration_seconds = prefix, audio_hash, duration
+                if old and old != prefix:
+                    storage.delete_prefix(old)
+            d.intro_media_status = "ready"
+            db.commit()
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    _report(payload.get("import_job_id"), ok=True)
+
+
+@on_failure(INTRO_JOB_KIND)
+def ingest_intro_failed(payload: dict, error: str) -> None:
+    with SessionLocal() as db:
+        d = db.get(Dialogue, uuid.UUID(payload["dialogue_id"]))
+        if not d:
+            return
+        d.intro_media_status, d.intro_media_error = "failed", error.splitlines()[0][:500]
+        label = f"{d.title}: introduction"
         db.commit()
     _report(payload.get("import_job_id"), ok=False, segment_label=label, error=error.splitlines()[0])

@@ -255,8 +255,16 @@ def play(attempt_id: uuid.UUID, segment_attempt_id: uuid.UUID, cu: CurrentUser =
     sa = svc.segment_attempt(ref, segment_attempt_id)
     is_repeat = svc.register_play(db, ref, sa)
     grant, exp = protection.new_grant(db, sa.id, cu.id, cu.sid)
+    # The dialogue's introduction plays once, before the first segment's audio on its first Start (not on repeats).
+    intro_url = None
+    dialogue = sa.segment.dialogue
+    first = min((s.segment.segment_number for s in sa.dialogue_attempt.segment_attempts), default=None)
+    if (not is_repeat and dialogue.intro_media_status == "ready" and dialogue.intro_audio_file
+            and sa.segment.segment_number == first):
+        intro, intro_exp = protection.new_grant(db, sa.id, cu.id, cu.sid, part="intro")
+        intro_url = protection.signed_url(str(intro.id), "index.m3u8", intro_exp)
     db.commit()
-    return {"url": protection.signed_url(str(grant.id), "index.m3u8", exp), "is_repeat": is_repeat,
+    return {"url": protection.signed_url(str(grant.id), "index.m3u8", exp), "intro_url": intro_url, "is_repeat": is_repeat,
             "attempts": sa.play_count, "repeats_used": sa.dialogue_attempt.total_repeats,
             "max_repeats_per_dialogue": ccl_config()["segment"]["max_repeats_per_dialogue"],
             "expires_in": get_settings().signed_url_ttl_seconds}

@@ -27,10 +27,11 @@ def verify(grant_id: str, filename: str, exp: int, sig: str) -> bool:
     return hmac.compare_digest(sign(grant_id, filename, exp), sig or "")
 
 
-def new_grant(db: Session, segment_attempt_id: uuid.UUID, user_id: uuid.UUID, session_id: str) -> tuple[PlayGrant, int]:
+def new_grant(db: Session, segment_attempt_id: uuid.UUID, user_id: uuid.UUID, session_id: str,
+              part: str = "segment") -> tuple[PlayGrant, int]:
     ttl = get_settings().signed_url_ttl_seconds
     grant = PlayGrant(id=uuid.uuid4(), segment_attempt_id=segment_attempt_id, user_id=user_id, session_id=session_id,
-                      expires_at=utcnow() + timedelta(seconds=ttl))
+                      expires_at=utcnow() + timedelta(seconds=ttl), part=part)
     db.add(grant)
     db.flush()
     return grant, int(time.time()) + ttl

@@ -109,6 +109,9 @@ export default function Player() {
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  // Segment 1 of a dialogue with an introduction: the intro plays first, then this segment URL.
+  const afterIntro = useRef<string | null>(null);
+  const [intro, setIntro] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<MediaRecorder | null>(null);
   const uploaderRef = useRef<ChunkUploader | null>(null);
@@ -416,8 +419,11 @@ export default function Player() {
     try { await getDevices(); } catch { await requestDevices(); return; }
     setPhase("loading");
     let url: string;
+    let introUrl: string | null = null;
     try {
-      url = (await api<{ url: string }>(`/attempts/${id}/segments/${cur.segment_attempt_id}/play`, { method: "POST" })).url;
+      const r = await api<{ url: string; intro_url: string | null }>(`/attempts/${id}/segments/${cur.segment_attempt_id}/play`, { method: "POST" });
+      url = r.url;
+      introUrl = r.intro_url ?? null;
     } catch (e) {
       setError((e as Error).message);
       setPhase("idle");
@@ -427,10 +433,17 @@ export default function Player() {
     await loadState();
     samplesRef.current = [];
     setTick((t) => t + 1);
+    afterIntro.current = introUrl ? url : null;
+    setIntro(!!introUrl);
+    playAudio(introUrl ?? url);
+  };
+
+  /** Play one protected HLS file (the dialogue introduction or the segment) through the hidden audio element. */
+  const playAudio = (url: string) => {
     setProgress(0);
     const audio = audioRef.current!;
     hlsRef.current?.destroy();
-    const failed = (msg: string) => { setError(msg); setPhase("idle"); };
+    const failed = (msg: string) => { afterIntro.current = null; setIntro(false); setError(msg); setPhase("idle"); };
     if (Hls.isSupported()) {
       const hls = new Hls({ enableWorker: true });
       audio.volume = volume;
@@ -456,6 +469,13 @@ export default function Player() {
     if (phaseRef.current !== "playing") return;
     hlsRef.current?.destroy();
     hlsRef.current = null;
+    if (afterIntro.current) {  // the introduction finished: now the segment itself
+      const next = afterIntro.current;
+      afterIntro.current = null;
+      setIntro(false);
+      playAudio(next);
+      return;
+    }
     timingRef.current = { chime_end_ms: nowMs() };  // the chime is the last thing in the segment audio
     startRecording();
   };
@@ -569,7 +589,7 @@ export default function Player() {
     <>
       {/* Hidden, control-less audio element: no seek bar, no download menu. */}
       <audio ref={audioRef} onEnded={onEnded} controls={false} controlsList="nodownload noplaybackrate" className="hidden"
-        onTimeUpdate={(e) => setProgress(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0)} />
+        onTimeUpdate={(e) => { if (!afterIntro.current) setProgress(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0); }} />
       <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan} crumb={st.title} pageNo={idx + 1} pageCount={pages.length}
         timer={timer} title={title} onHelp={() => setHelp(true)} cells={cells}
         onPrev={idx > 0 ? () => goTo(idx - 1) : undefined} prevDisabled={locked}
@@ -723,6 +743,10 @@ export default function Player() {
               </MediaPanel>
             )}
             notes={<>
+              {intro && phase === "playing" && (
+                <p className="flex items-center justify-center gap-2 text-[13px]" style={{ color: XC.muted }}>
+                  <Loader2 className="size-4 animate-spin" /> Introduction to the dialogue. Segment 1 follows.</p>
+              )}
               {phase === "uploading" && (error
                 ? <div className="text-[13px]"><p className="text-rose-700">{error}</p><div className="mt-2"><ExamPill onClick={retryUpload}>Retry saving</ExamPill></div></div>
                 : <p className="flex items-center justify-center gap-2 text-[13px] text-slate-500"><Loader2 className="size-4 animate-spin" /> Uploading…</p>)}

@@ -13,6 +13,7 @@ from ..jobs import enqueue
 from ..models import (ContentStatus, Dialogue, Difficulty, LanguagePair, MeaningUnit, MockTest,
                       MockTestDialogue, Segment, Topic)
 from ..services import languages, media_ingest
+from ..services.imports.common import valid_url
 from ..services.storage import get_storage
 from ..settings import ccl_config, scoring_config
 
@@ -45,6 +46,8 @@ def publish_problems(d: Dialogue) -> list[str]:
             problems.append(f"Segment {s.segment_number}: audio is {s.media_status}.")
         if not any(m.active for m in s.meaning_units):
             problems.append(f"Segment {s.segment_number}: no active meaning units.")
+    if d.intro_source_url and d.intro_media_status != "ready":
+        problems.append(f"Introduction: audio is {d.intro_media_status or 'pending'}.")
     return problems
 
 
@@ -83,6 +86,8 @@ def get_dialogue(dialogue_id: uuid.UUID, db: Session = Depends(get_db)):
         **dialogue_summary(d), "description": d.description, "instructions": d.instructions,
         "maximum_score": d.maximum_score, "passing_score": d.passing_score, "sort_order": d.sort_order,
         "publish_problems": publish_problems(d),
+        "intro_audio_url": d.intro_source_url, "intro_media_status": d.intro_media_status,
+        "intro_media_error": d.intro_media_error, "intro_duration_seconds": d.intro_duration_seconds,
         "segments": [{
             "id": str(s.id), "segment_number": s.segment_number, "direction": s.direction.value,
             "source_language": s.source_language.name, "target_language": s.target_language.name,
@@ -108,6 +113,8 @@ class DialogueIn(BaseModel):
     maximum_score: float | None = Field(default=None, gt=0)
     passing_score: float | None = Field(default=None, ge=0)
     sort_order: int | None = None
+    # Introduction audio played before Segment 1: a direct link to an audio file; "" removes it.
+    intro_audio_url: str | None = Field(default=None, max_length=1000)
 
 
 @router.patch("/dialogues/{dialogue_id}")
@@ -117,8 +124,15 @@ def update_dialogue(dialogue_id: uuid.UUID, body: DialogueIn, db: Session = Depe
         problems = publish_problems(d)
         if problems:
             raise HTTPException(400, "Cannot publish yet: " + " ".join(problems))
-    for field in body.model_fields_set:
+    for field in body.model_fields_set - {"intro_audio_url"}:
         setattr(d, field, getattr(body, field))
+    if "intro_audio_url" in body.model_fields_set:
+        url = (body.intro_audio_url or "").strip()
+        if url and not valid_url(url):
+            raise HTTPException(400, "The introduction audio must be a full http(s) link to an audio file")
+        if url != d.intro_source_url or (url and d.intro_media_status != "ready"):
+            d.intro_source_url, d.intro_audio_hash = url, ""
+            media_ingest.enqueue_intro(db, d)
     db.commit()
     return get_dialogue(dialogue_id, db)
 

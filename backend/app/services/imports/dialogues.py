@@ -20,15 +20,17 @@ from .common import MAX_NUMBER, Report, check_lengths, check_urls, parse_bool, r
 
 REQUIRED = ["dialogue_key", "dialogue_title", "topic", "difficulty", "lote_language", "segment_no", "direction",
             "audio_url", "transcript", "mu_no", "meaning"]
-OPTIONAL = ["description", "instructions", "speaker_label", "speaker_role", "waveform_url",
+OPTIONAL = ["description", "instructions", "intro_audio_url", "speaker_label", "speaker_role", "waveform_url",
             "reference_interpretation", "mu_weight", "is_free"]
-DIALOGUE_FIELDS = ["dialogue_title", "topic", "difficulty", "lote_language", "description", "instructions", "is_free"]
+DIALOGUE_FIELDS = ["dialogue_title", "topic", "difficulty", "lote_language", "description", "instructions",
+                   "intro_audio_url", "is_free"]
 SEGMENT_FIELDS = ["direction", "speaker_label", "speaker_role", "audio_url", "waveform_url", "transcript"]
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,118}$")
 LENGTHS = {"dialogue_title": Dialogue.__table__.c.title.type.length, "topic": Topic.__table__.c.name.type.length,
            "speaker_label": Segment.__table__.c.speaker_label.type.length,
            "speaker_role": Segment.__table__.c.speaker_role.type.length,
            "audio_url": Segment.__table__.c.source_audio_url.type.length,
+           "intro_audio_url": Dialogue.__table__.c.intro_source_url.type.length,
            "waveform_url": Segment.__table__.c.waveform_source_url.type.length}
 
 
@@ -62,6 +64,7 @@ class Dlg:
     description: str
     instructions: str
     is_free: bool | None
+    intro_audio_url: str = ""
     segments: dict[int, Seg] = field(default_factory=OrderedDict)
 
 
@@ -133,7 +136,7 @@ def parse(db: Session, data: bytes, check_remote: bool = True) -> tuple[Report, 
                 is_free = parse_bool(row["is_free"])
             except ValueError:
                 report.error(r, "is_free", "Use true/false")
-        for col in ("audio_url", "waveform_url"):
+        for col in ("audio_url", "waveform_url", "intro_audio_url"):
             if row.get(col):
                 if not valid_url(row[col]):
                     report.error(r, col, "Not a valid http(s) URL")
@@ -148,7 +151,8 @@ def parse(db: Session, data: bytes, check_remote: bool = True) -> tuple[Report, 
         if key not in dialogues:
             dialogues[key] = Dlg(key=key, title=row["dialogue_title"], topic=row["topic"], difficulty=difficulty,
                                  lote_code=lote_code, description=row.get("description", ""),
-                                 instructions=row.get("instructions", ""), is_free=is_free)
+                                 instructions=row.get("instructions", ""), is_free=is_free,
+                                 intro_audio_url=row.get("intro_audio_url", ""))
             first_dialogue_row[key] = row
             if row["topic"].lower() not in topics:
                 report.warn(r, "topic", f"New topic '{row['topic']}' will be created")
@@ -234,6 +238,7 @@ def commit(db: Session, dialogues: list[Dlg], created_by=None) -> dict:
               "segments_deactivated": 0, "meaning_units_created": 0, "meaning_units_updated": 0,
               "meaning_units_deactivated": 0}
     media_segment_ids: list[str] = []
+    intro_dialogue_ids: list[str] = []
     cfg = scoring_config()
 
     for d in dialogues:
@@ -262,6 +267,17 @@ def commit(db: Session, dialogues: list[Dlg], created_by=None) -> dict:
              description=d.description, instructions=d.instructions)
         if d.is_free is not None:
             _set(dialogue, changes, is_free=d.is_free)
+        # Introduction audio (played before Segment 1): (re)process when the URL changed or never finished.
+        if dialogue.intro_source_url != d.intro_audio_url:
+            dialogue.intro_source_url, dialogue.intro_audio_hash = d.intro_audio_url, ""
+            changes.append("intro")
+            if not d.intro_audio_url:
+                from ..media_ingest import clear_intro  # here: media_ingest imports the job queue
+                clear_intro(dialogue)
+        if dialogue.intro_source_url and ("intro" in changes or dialogue.intro_media_status != "ready"):
+            dialogue.intro_media_status, dialogue.intro_media_error = "pending", ""
+            db.flush()
+            intro_dialogue_ids.append(str(dialogue.id))
 
         existing = {s.segment_number: s for s in dialogue.segments}
         seg_changed = False
@@ -328,4 +344,5 @@ def commit(db: Session, dialogues: list[Dlg], created_by=None) -> dict:
             dialogue.version += 1  # attempts record dialogue_version, so old results stay explainable
     db.commit()
     counts["media_segment_ids"] = media_segment_ids
+    counts["intro_dialogue_ids"] = intro_dialogue_ids
     return counts

@@ -2,14 +2,14 @@
 
 DIALOGUES_HEADER = ("dialogue_key,dialogue_title,topic,difficulty,lote_language,description,instructions,segment_no,"
                     "direction,speaker_label,speaker_role,audio_url,waveform_url,transcript,mu_no,meaning,"
-                    "reference_interpretation,mu_weight,is_free")
+                    "reference_interpretation,mu_weight,is_free,intro_audio_url")
 
 DIALOGUES_TEMPLATE = DIALOGUES_HEADER + "\n"
 
 _B = "https://YOUR-BUCKET.s3.ap-southeast-2.amazonaws.com/ccl/sample-health-appointment"
 _D = ("sample-health-appointment,SAMPLE Health clinic appointment (format example; replace),Health,Easy,fil,"
       "A receptionist and a patient arrange an appointment.,Interpret each segment into the other language.")
-DIALOGUES_SAMPLE = DIALOGUES_HEADER + "\n" + "\n".join([
+DIALOGUES_SAMPLE = DIALOGUES_HEADER + "\n" + "\n".join(row + f",{_B}/intro.mp3" for row in [
     f'{_D},1,EN>LOTE,Receptionist,Clinic receptionist,{_B}/seg01.mp3,{_B}/seg01.png,'
     f'"Your appointment is on Tuesday at 10:30 in the morning.",1,There is an appointment,'
     f'"Ang appointment mo ay",1,true',
