@@ -15,8 +15,16 @@ from ...models import LanguageScoringConfig, Segment
 from ...settings import BASE_DIR
 from ..ai.llm import LLMError, LLMProvider, LLMResult, get_llm
 
-PROMPT_VERSION = "evaluate_segment_v1"
+PROMPT_VERSION = "evaluate_segment_v2"  # v2: idioms and fixed expressions (client, 2026-12-15)
 MAX_TRIES = 2
+
+
+class IdiomItem(BaseModel):
+    """An expression in the source that must not be interpreted literally (an idiom, figurative or set phrase)."""
+    model_config = ConfigDict(extra="forbid")
+    source_expression: str
+    meaning: str
+    natural_rendering: str
 
 
 class MUItem(BaseModel):
@@ -55,6 +63,7 @@ class FluencyItem(BaseModel):
 
 class Evaluation(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    idioms: list[IdiomItem] = Field(default_factory=list)  # optional: an omitted list is not a reason to retry
     meaning_units: list[MUItem]
     insertions: list[InsertionItem]
     language_quality: list[LanguageItem]
@@ -137,7 +146,7 @@ def mock_evaluation(request: dict) -> dict:
                       "student_interpretation": m["reference_rendering"] if ok else "",
                       "explanation": "" if ok else f'"{m["meaning"]}" was not found in your interpretation.',
                       "suggested_version": m["reference_rendering"], "confidence": 0.8})
-    return {"meaning_units": items, "insertions": [], "language_quality": [], "fluency": [],
+    return {"idioms": [], "meaning_units": items, "insertions": [], "language_quality": [], "fluency": [],
             "transcript_quality": "uncertain", "confidence": 0.8,
             "overall_feedback": "Development mode: this feedback comes from a simple text match, not the AI evaluator."}
 

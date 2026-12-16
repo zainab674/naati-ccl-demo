@@ -72,7 +72,7 @@ def test_practice_attempt_scored_end_to_end(student_client, db, answer_audio):
     runs = {r.kind for r in db.scalars(select(AIScoringRun))}
     assert runs == {"stt", "evaluation"}
     ev_run = db.scalar(select(AIScoringRun).where(AIScoringRun.kind == "evaluation"))
-    assert ev_run.prompt_version == "evaluate_segment_v1" and ev_run.processed_result["meaning_units"]
+    assert ev_run.prompt_version == "evaluate_segment_v2" and ev_run.processed_result["meaning_units"]
     assert db.scalar(select(EmailLog).where(EmailLog.template == "results_ready")) is not None
 
 

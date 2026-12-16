@@ -84,3 +84,20 @@ def test_mock_evaluation_matches_references(db):
     out = evaluator.evaluate(seg, "Reference 1.1 and something else", [], None)
     assert out.last.provider == "mock"
     assert [m.result for m in out.evaluation.meaning_units] == ["correct", "omission"]
+
+
+def test_prompt_asks_for_idioms_and_meaning_based_suggestions(db):
+    """Client, 2026-12-15: idioms must not be interpreted or suggested literally."""
+    seg = segment(db)
+    idioms = [{"source_expression": "under the weather", "meaning": "feeling unwell",
+               "natural_rendering": "masama ang pakiramdam"}]
+    llm = ScriptedLLM({**good(), "idioms": idioms})
+    out = evaluator.evaluate(seg, "sa Martes alas-diyes", [], None, llm=llm)
+    assert out.evaluation.idioms[0].natural_rendering == "masama ang pakiramdam"
+    system = llm.prompts[0][0]
+    assert "Idioms and fixed expressions" in system and "never a literal translation" in system
+    assert evaluator.PROMPT_VERSION == "evaluate_segment_v2"
+    # An answer without the (optional) idioms list is still accepted on the first try.
+    llm = ScriptedLLM(good())
+    assert evaluator.evaluate(seg, "sa Martes alas-diyes", [], None, llm=llm).evaluation.idioms == []
+    assert len(llm.prompts) == 1

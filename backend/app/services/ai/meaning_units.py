@@ -7,7 +7,7 @@ from ...models import Segment
 from ...settings import BASE_DIR
 from .llm import LLMError, get_llm
 
-PROMPT_VERSION = "suggest_meaning_units_v1"
+PROMPT_VERSION = "suggest_meaning_units_v2"  # v2: idioms rendered by meaning
 
 
 class SuggestedMU(BaseModel):
