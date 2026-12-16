@@ -94,6 +94,22 @@ body {
 .lesson-html td, .lesson-html th { border: 1px solid #e2e8f0; padding: 0.35rem 0.6rem; }
 .lesson-html blockquote { border-left: 3px solid #cbd5e1; padding-left: 0.8rem; color: #475569; }
 .lesson-html img { max-width: 100%; height: auto; }
+.lesson-html h1 { font-size: 1.5rem; font-weight: 700; margin: 1.4rem 0 0.6rem; }
+.lesson-html h4 { font-size: 1rem; font-weight: 600; margin: 0.9rem 0 0.4rem; }
+.lesson-html h5, .lesson-html h6 { font-size: 0.9rem; font-weight: 600; margin: 0.8rem 0 0.3rem; }
+.lesson-html hr { border-color: #e2e8f0; margin: 1.25rem 0; }
+.lesson-html pre { background: #f8fafc; padding: 0.75rem; border-radius: 0.5rem; overflow-x: auto; font-size: 0.85em; }
+.lesson-html code { font-family: ui-monospace, monospace; font-size: 0.9em; }
+.lesson-html figure { margin: 1rem 0; }
+.lesson-html figcaption { font-size: 0.85em; color: #64748b; margin-top: 0.35rem; }
+.lesson-html iframe, .lesson-html video { width: 100%; max-width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 0.5rem; }
+.lesson-html audio { width: 100%; }
+.lesson-html details { margin: 0.6rem 0; }
+.lesson-html summary { cursor: pointer; font-weight: 600; }
+.lesson-html dt { font-weight: 600; margin-top: 0.5rem; }
+.lesson-html dd { margin-left: 1.25rem; }
+.lesson-html mark { background: #fef08a; padding: 0 0.15em; }
+.lesson-html caption { font-size: 0.85em; color: #64748b; padding-bottom: 0.35rem; }
 
 /* Course at a Glance: each item of a bulleted list is a box (bold part = title). Other HTML stays ordinary text.
    Sizes follow the container so the editor's narrow preview shows the same thing. */

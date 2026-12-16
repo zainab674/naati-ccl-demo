@@ -1,6 +1,6 @@
 "use client";
 
-/** Course outline: chapters with their lessons (numbered 1.1, 1.2, 2.1...), each lesson's done / current / locked
+/** Course outline: chapters with their lessons (titles only: no automatic numbering, client 2026-12-15), each lesson's done / current / locked
  * state. Used as the lesson-page sidebar ("Course Content") and on the course overview page. */
 import { CheckCircle2, ChevronDown, FileText, Folder, Lock, PlayCircle, Search } from "lucide-react";
 import Link from "next/link";
@@ -27,7 +27,7 @@ export default function CourseOutline({ course, currentId, compact, firstOpenOnl
   const toggle = (key: string) => setClosed((s) => { const n = new Set(s); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
-  const matches = (l: OutlineLesson) => `lesson ${l.number}: ${l.title}`.toLowerCase().includes(q);
+  const matches = (l: OutlineLesson) => l.title.toLowerCase().includes(q);
   const shown = course.chapters.map((g) => ({ ...g, lessons: q ? g.lessons.filter(matches) : g.lessons })).filter((g) => !q || g.lessons.length);
 
   return (
@@ -44,7 +44,7 @@ export default function CourseOutline({ course, currentId, compact, firstOpenOnl
         const key = g.id ?? "loose";
         const open = Boolean(q) || !closed.has(key) || g.lessons.some((l) => l.id === currentId);
         const done = g.lessons.filter((l) => l.completed).length;
-        const heading = g.id ? `Chapter ${g.number}: ${g.title}` : chaptered ? "More lessons" : null;
+        const heading = g.id ? (g.title ?? "") : chaptered ? "More lessons" : null;
         return (
           <section key={key} className={cx(compact ? "border-b border-slate-100 py-1 last:border-0" : "py-1")}>
             {heading && (
@@ -72,7 +72,7 @@ export default function CourseOutline({ course, currentId, compact, firstOpenOnl
                         {l.completed ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
                           : l.locked ? <Lock className="mt-0.5 size-4 shrink-0 text-slate-400" />
                           : <FileText className={cx("mt-0.5 size-4 shrink-0", current ? "text-brand-600" : "text-slate-400")} />}
-                        <span className="flex-1">Lesson {l.number}: {l.title}
+                        <span className="flex-1">{l.title}
                           {l.duration_minutes ? <span className="block text-xs font-normal text-slate-400">{formatDuration(l.duration_minutes)}</span> : null}</span>
                         {!compact && l.has_video && <PlayCircle className="mt-0.5 size-4 shrink-0 text-slate-300" />}
                         {!compact && l.is_free && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">Free</span>}

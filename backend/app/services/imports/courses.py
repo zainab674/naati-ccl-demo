@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...models import ContentStatus, Course, CourseChapter, Lesson
-from .. import lesson_pdf
+from .. import lesson_links
 from ..html import sanitize
 from ..languages import english, get_or_create_pair, lotes_by_code
 from .common import MAX_NUMBER, Report, check_lengths, parse_bool, read_csv, valid_url
@@ -31,7 +31,7 @@ class L:
     html: str
     is_free: bool | None
     chapter: int | None = None
-    pdf_url: str = ""  # fetched into the lesson by a job on commit; empty leaves an uploaded PDF in place
+    pdf_url: str = ""  # fetched into the lesson's Links and Downloads by a job on commit; empty changes nothing
     notes: str = ""
     duration: int | None = None
 
@@ -222,7 +222,7 @@ def commit(db: Session, courses: list[C], created_by=None) -> dict:
                 for k, v in values.items():
                     setattr(lesson, k, v)
                 counts["lessons_updated"] += 1
-            if item.pdf_url and item.pdf_url != lesson.pdf_source_url:
+            if item.pdf_url and not lesson_links.has_source(lesson, item.pdf_url):
                 fetch.append((lesson, item.pdf_url))
         for number, lesson in existing.items():
             if number not in c.lessons and lesson.status != ContentStatus.ARCHIVED:
@@ -232,7 +232,7 @@ def commit(db: Session, courses: list[C], created_by=None) -> dict:
         course.is_free = bool(shown) and all(lesson.is_free for lesson in shown)
     db.flush()
     for lesson, url in fetch:  # a re-import with the same pdf_url does not download it again
-        lesson_pdf.enqueue_fetch(db, lesson, url)
+        lesson_links.enqueue_fetch(db, lesson, url)
     counts["pdfs_queued"] = len(fetch)
     db.commit()
     return counts

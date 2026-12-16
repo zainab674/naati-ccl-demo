@@ -10,7 +10,7 @@ import { Card, ErrorNote, LinkButton, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { courseAction, formatDuration } from "@/lib/student";
 
-type Overview = CourseOutlineData & { image_url: string | null; at_a_glance_html: string };
+type Overview = CourseOutlineData & { image_url: string | null; banner_url: string | null; at_a_glance_html: string };
 
 /** Course Overview: reached from See Overview. Start / Resume goes to the course content (the lesson pages). */
 export default function CourseOverview() {
@@ -28,8 +28,9 @@ export default function CourseOverview() {
     <>
       <Link href="/courses" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:underline"><ArrowLeft className="size-4" /> Back to Courses</Link>
       <div className="relative flex min-h-64 flex-col gap-3 overflow-hidden rounded-2xl bg-gradient-to-r from-brand-800 to-brand-500 p-8 text-white sm:p-10">
+        {/* The wide banner, never the (portrait) course thumbnail, which would be stretched. */}
         {/* eslint-disable-next-line @next/next/no-img-element -- served by the API with its own access checks */}
-        {c.image_url && <img src={c.image_url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
+        {c.banner_url && <img src={c.banner_url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
         <div className="relative flex flex-1 flex-col gap-3">
           <div className="text-xs font-bold tracking-widest">COURSE OVERVIEW</div>
           <h1 className="max-w-3xl text-3xl font-bold sm:text-4xl">{c.title}</h1>

@@ -14,8 +14,9 @@ class ImageError(ValueError):
     pass
 
 
-def store(obj, folder: str, data: bytes) -> None:
-    """obj is a Course or Resource. The type comes from the file's first bytes, never from its name."""
+def store(obj, folder: str, data: bytes, field: str = "image_key") -> None:
+    """obj is a Course or Resource; field is the column holding the key (a course also has banner_key).
+    The type comes from the file's first bytes, never from its name."""
     limit = get_settings().content_image_max_mb * 1024 * 1024
     if len(data) > limit:
         raise ImageError(f"The image is larger than {get_settings().content_image_max_mb} MB")
@@ -23,30 +24,33 @@ def store(obj, folder: str, data: bytes) -> None:
     if not match:
         raise ImageError("The image must be a PNG, JPEG or WebP file")
     storage = get_storage()
-    old = obj.image_key
-    obj.image_key = f"{folder}/{obj.id}/{uuid.uuid4().hex}.{TYPES[match][0]}"
-    storage.put(obj.image_key, data, match)
+    old = getattr(obj, field)
+    key = f"{folder}/{obj.id}/{uuid.uuid4().hex}.{TYPES[match][0]}"
+    setattr(obj, field, key)
+    storage.put(key, data, match)
     if old:
         storage.delete(old)
 
 
-def remove(obj) -> None:
-    if obj.image_key:
-        get_storage().delete(obj.image_key)
-    obj.image_key = ""
+def remove(obj, field: str = "image_key") -> None:
+    if getattr(obj, field):
+        get_storage().delete(getattr(obj, field))
+    setattr(obj, field, "")
 
 
-def url(obj, path: str) -> str | None:
-    if not obj.image_key:
+def url(obj, path: str, field: str = "image_key") -> str | None:
+    key = getattr(obj, field)
+    if not key:
         return None
-    return f"{path}?v={obj.image_key.rsplit('/', 1)[-1].split('.')[0]}"
+    return f"{path}?v={key.rsplit('/', 1)[-1].split('.')[0]}"
 
 
-def response(obj) -> Response | None:
-    data = get_storage().get(obj.image_key) if obj.image_key else None
+def response(obj, field: str = "image_key") -> Response | None:
+    key = getattr(obj, field)
+    data = get_storage().get(key) if key else None
     if data is None:
         return None
-    ext = obj.image_key.rsplit(".", 1)[-1]
+    ext = key.rsplit(".", 1)[-1]
     ctype = next(t for t, (e, _) in TYPES.items() if e == ext)
     return Response(data, media_type=ctype, headers={"Cache-Control": "private, max-age=31536000, immutable",
                                                      "X-Content-Type-Options": "nosniff"})

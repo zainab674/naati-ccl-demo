@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, ExternalLink, FileText, ListTree, Lock, PanelLeftOpen } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronLeft, Download, ExternalLink, FileText, Link2, ListTree, Lock, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -14,9 +14,11 @@ import { formatDuration, videoEmbedUrl } from "@/lib/student";
 type Lesson = {
   id: string; course_id: string; course_title: string; lesson_number: number; number: string; title: string;
   chapter: { number: number; title: string } | null; video_url: string; html_content: string; notes_html: string; duration_minutes: number | null; completed: boolean;
-  pdf: { name: string; size: number; url: string } | null;
+  links: LessonLink[];
   next: { id: string; title: string; locked: boolean } | null; previous: { id: string; title: string } | null;
 };
+
+type LessonLink = { id: string; kind: "file" | "url"; title: string; url: string; file_name: string | null; size: number | null };
 
 const SIDEBAR_KEY = "course-sidebar-closed";
 
@@ -113,8 +115,8 @@ export default function LessonPage() {
         {l.video_url && <div className="overflow-hidden rounded-xl ring-1 ring-slate-200"><Video url={l.video_url} /></div>}
 
         <Card className="p-6">
-          {l.chapter && <div className="text-xs font-semibold uppercase tracking-wide text-brand-600">Chapter {l.chapter.number}: {l.chapter.title}</div>}
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">Lesson {l.number}: {l.title}</h1>
+          {l.chapter && <div className="text-xs font-semibold uppercase tracking-wide text-brand-600">{l.chapter.title}</div>}
+          <h1 className="mt-1 text-xl font-semibold tracking-tight">{l.title}</h1>
           {l.duration_minutes && <div className="mt-1 text-xs text-slate-500">{formatDuration(l.duration_minutes)}</div>}
           {/* html_content and notes_html are sanitised by the server (allow-list) when they are saved */}
           {l.html_content && <div className="lesson-html mt-4 text-slate-700" dangerouslySetInnerHTML={{ __html: l.html_content }} />}
@@ -124,15 +126,25 @@ export default function LessonPage() {
               <div className="lesson-html mt-1 text-sm text-slate-700" dangerouslySetInnerHTML={{ __html: l.notes_html }} />
             </div>
           )}
-          {l.pdf && (
-            <div className="mt-6 overflow-hidden rounded-xl ring-1 ring-slate-200">
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-2.5 text-sm">
-                <span className="inline-flex items-center gap-2 font-medium"><FileText className="size-4 text-brand-600" /> {l.pdf.name}
-                  <span className="font-normal text-slate-500">{fileSize(l.pdf.size)}</span></span>
-                <a href={l.pdf.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-brand-600 hover:underline">
-                  Open in a new tab <ExternalLink className="size-3.5" /></a>
-              </div>
-              <iframe src={l.pdf.url} title={l.pdf.name} className="hidden h-[70vh] w-full border-0 sm:block" />
+          {l.links.length > 0 && (
+            <div className="mt-6">
+              <h2 className="font-semibold">Links and Downloads</h2>
+              <ul className="mt-2 divide-y divide-slate-100 overflow-hidden rounded-xl ring-1 ring-slate-200">
+                {l.links.map((x) => (
+                  <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <span className="inline-flex min-w-0 items-center gap-2 font-medium">
+                      {x.kind === "file" ? <FileText className="size-4 shrink-0 text-brand-600" /> : <Link2 className="size-4 shrink-0 text-brand-600" />}
+                      <span className="truncate">{x.title}</span>
+                      {x.size ? <span className="font-normal text-slate-500">{fileSize(x.size)}</span> : null}
+                    </span>
+                    {x.kind === "file"
+                      ? <a href={x.url} download={x.file_name ?? undefined} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 font-medium text-white hover:bg-brand-700">
+                          <Download className="size-4" /> Download</a>
+                      : <a href={x.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 font-medium text-brand-700 ring-1 ring-slate-300 hover:bg-slate-50">
+                          Open link <ExternalLink className="size-3.5" /></a>}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           <div className="mt-6 border-t border-slate-100 pt-5">

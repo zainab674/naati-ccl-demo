@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, FileText, FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileText, FolderPlus, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -13,9 +13,10 @@ import { api, fetchLanguages, type Language } from "@/lib/api";
 import { fileSize } from "@/lib/resources";
 
 type Lesson = { id: string; lesson_number: number; title: string; video_url: string; html_content: string; notes_html: string; duration_minutes: number | null; is_free: boolean; status: string;
-  chapter_id: string | null; number: string | null; pdf: { name: string; size: number; url: string } | null };
+  chapter_id: string | null; number: string | null; links: LessonLink[] };
+type LessonLink = { id: string; kind: "file" | "url"; label: string; title: string; url: string; file_name: string | null; size: number | null };
 type Chapter = { id: string; number: number; title: string };
-type Course = { id: string; image_url: string | null; key: string; title: string; description: string; at_a_glance_html: string; status: string; is_free: boolean; sort_order: number; language: string | null; chapters: Chapter[]; lessons: Lesson[] };
+type Course = { id: string; image_url: string | null; banner_url: string | null; key: string; title: string; description: string; at_a_glance_html: string; status: string; is_free: boolean; sort_order: number; language: string | null; chapters: Chapter[]; lessons: Lesson[] };
 
 // The six boxes from the client's Round 1 mockup, as a starting point for staff to edit per course.
 const GLANCE_STARTER = `<ul>
@@ -65,7 +66,7 @@ export default function CourseEditor() {
     try { setC(await api<Course>(path, init)); } catch (e) { setMsg({ err: (e as Error).message }); }
   };
   const addChapter = () => {
-    const title = prompt("Chapter title", `Chapter ${(c?.chapters.length ?? 0) + 1}`);
+    const title = prompt("Chapter title");
     if (title?.trim()) chapterAction(`/admin/courses/${id}/chapters`, { method: "POST", json: { title: title.trim() } });
   };
   const renameChapter = (ch: Chapter) => {
@@ -101,8 +102,12 @@ export default function CourseEditor() {
             <p className="text-xs text-slate-500">Each item of a bulleted list becomes a box: the bold part is its title. Icons go by position. Edit the wording so it is true for this course.</p>
           </div>
         </div>
-        <div className="sm:col-span-2"><ImageField<Course> label="Course image" url={c.image_url} apiPath={`/admin/courses/${id}/image`}
-          hint="Shown on the course card and overview page. PNG, JPEG or WebP, up to 4 MB." onSaved={apply} /></div>
+        <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <ImageField<Course> label="Course thumbnail" url={c.image_url} apiPath={`/admin/courses/${id}/image`}
+            hint="Shown on the course card in the course list. Recommended: portrait, 900 × 1200 px (3:4). PNG, JPEG or WebP, up to 4 MB." onSaved={apply} />
+          <ImageField<Course> label="Course banner" url={c.banner_url} apiPath={`/admin/courses/${id}/banner`}
+            hint="Shown across the top of the Course Overview page. Recommended: landscape, 1920 × 600 px (about 3:1); keep the middle clear, the edges may be cropped on phones. PNG, JPEG or WebP, up to 4 MB." onSaved={apply} />
+        </div>
         <div className="sm:col-span-2 flex justify-end"><Button onClick={() => patchCourse({ ...form, language: form.language || null })}>Save course</Button></div>
       </Card>
 
@@ -115,7 +120,7 @@ export default function CourseEditor() {
               <div key={ch?.id ?? "loose"} className="border-b border-slate-100 last:border-0">
                 {(ch || c.chapters.length > 0) && (
                   <div className="flex items-center gap-1 bg-slate-50 px-3 py-2">
-                    <span className="flex-1 truncate text-xs font-semibold uppercase tracking-wide text-slate-600">{ch ? `Chapter ${ch.number}: ${ch.title}` : "Not in a chapter"}</span>
+                    <span className="flex-1 truncate text-xs font-semibold uppercase tracking-wide text-slate-600">{ch ? ch.title : "Not in a chapter"}</span>
                     {ch && <>
                       <button title="Rename" onClick={() => renameChapter(ch)} className="rounded p-1 text-slate-400 hover:bg-white hover:text-ink"><Pencil className="size-3.5" /></button>
                       <button title="Move up" disabled={gi === 0} onClick={() => chapterAction(`/admin/chapters/${ch.id}`, { method: "PATCH", json: { move: "up" } })} className="rounded p-1 text-slate-400 hover:bg-white hover:text-ink disabled:opacity-30"><ArrowUp className="size-3.5" /></button>
@@ -128,7 +133,7 @@ export default function CourseEditor() {
                   {lessons.map((l) => (
                     <li key={l.id}>
                       <button onClick={() => setSelected(l.id)} className={cx("flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm hover:bg-slate-50", selected === l.id && "bg-brand-50")}>
-                        <span><span className="mr-2 tabular-nums text-slate-400">{l.number ?? l.lesson_number}</span>{l.title}</span>
+                        <span>{l.title}</span>
                         <span className="space-x-1">{l.is_free && <Badge tone="brand">Free</Badge>}{l.status !== "Published" && <Badge tone={statusTone(l.status)}>{l.status}</Badge>}</span>
                       </button>
                     </li>
@@ -139,56 +144,73 @@ export default function CourseEditor() {
             ))}
           <div className="border-t border-slate-100 p-2"><Button size="sm" variant="secondary" onClick={addChapter}><FolderPlus className="size-4" /> Add chapter</Button></div>
         </Card>
-        {lesson ? <LessonEditor key={lesson.id} lesson={lesson} chapters={c.chapters} onSaved={() => load()} /> : <Card className="p-6 text-sm text-slate-500">Select a lesson to edit it.</Card>}
+        {lesson ? <LessonEditor key={lesson.id} lesson={lesson} chapters={c.chapters} onSaved={() => load()}
+          onDeleted={(x) => { setSelected(null); apply(x); setMsg({ ok: "Lesson deleted." }); }} /> : <Card className="p-6 text-sm text-slate-500">Select a lesson to edit it.</Card>}
       </div>
     </>
   );
 }
 
-/** The lesson's PDF handout: saved as soon as it is chosen (separately from the lesson's Save button). */
-function LessonPdf({ lesson, onSaved }: { lesson: Lesson; onSaved: () => void }) {
+/** The lesson's Links and Downloads: files (shown to students with a Download button) and web addresses. Each change is
+ * saved at once (separately from the lesson's Save button). */
+function LessonLinks({ lesson, onSaved }: { lesson: Lesson; onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
+  const [label, setLabel] = useState("");
+  const [url, setUrl] = useState("");
+  const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
-    const fd = new FormData();
-    fd.append("file", file);
-    try { await api(`/admin/lessons/${lesson.id}/pdf`, { method: "POST", body: fd }); onSaved(); }
-    catch (e) { setError((e as Error).message); }
-    setBusy(false);
+    try { await fn(); onSaved(); return true; } catch (e) { setError((e as Error).message); return false; } finally { setBusy(false); }
   };
-  const remove = async () => {
-    if (!confirm("Remove this lesson's PDF?")) return;
-    setBusy(true);
-    try { await api(`/admin/lessons/${lesson.id}/pdf`, { method: "DELETE" }); onSaved(); }
-    catch (e) { setError((e as Error).message); }
-    setBusy(false);
+  const add = (file?: File) => {
+    const fd = new FormData();
+    if (file) fd.append("file", file); else fd.append("url", url);
+    fd.append("label", label);
+    return run(() => api(`/admin/lessons/${lesson.id}/links`, { method: "POST", body: fd })).then((ok) => { if (ok) { setLabel(""); setUrl(""); } });
+  };
+  const patch = (x: LessonLink, json: object) => run(() => api(`/admin/lessons/${lesson.id}/links/${x.id}`, { method: "PATCH", json }));
+  const rename = (x: LessonLink) => {
+    const v = prompt("Label shown to students (leave empty to show the file name or address)", x.label);
+    if (v !== null) patch(x, { label: v });
+  };
+  const remove = (x: LessonLink) => {
+    if (confirm(`Remove "${x.title}" from this lesson?`)) run(() => api(`/admin/lessons/${lesson.id}/links/${x.id}`, { method: "DELETE" }));
   };
   return (
     <div className="rounded-lg border border-slate-200 p-4 text-sm">
-      <div className="font-medium text-slate-700">PDF handout (optional)</div>
-      {lesson.pdf ? (
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <a href={lesson.pdf.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-brand-600 hover:underline">
-            <FileText className="size-4" /> {lesson.pdf.name}</a>
-          <span className="text-slate-500">{fileSize(lesson.pdf.size)}</span>
-          <label className="cursor-pointer text-brand-600 hover:underline">Replace
-            <input type="file" accept="application/pdf,.pdf" className="sr-only" disabled={busy} onChange={(e) => upload(e.target.files?.[0])} /></label>
-          <Button size="sm" variant="ghost" onClick={remove} loading={busy}>Remove</Button>
-        </div>
-      ) : (
-        <input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={(e) => upload(e.target.files?.[0])}
-          className="mt-2 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium hover:file:bg-slate-200" />
+      <div className="font-medium text-slate-700">Links and Downloads (optional)</div>
+      {lesson.links.length > 0 && (
+        <ul className="mt-2 divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
+          {lesson.links.map((x, i) => (
+            <li key={x.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+              {x.kind === "file" ? <FileText className="size-4 text-brand-600" /> : <Link2 className="size-4 text-brand-600" />}
+              <a href={x.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-brand-600 hover:underline">{x.title}</a>
+              {x.size ? <span className="text-xs text-slate-500">{fileSize(x.size)}</span> : null}
+              <button type="button" title="Rename" onClick={() => rename(x)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-ink"><Pencil className="size-3.5" /></button>
+              <button type="button" title="Move up" disabled={i === 0 || busy} onClick={() => patch(x, { move: "up" })} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-ink disabled:opacity-30"><ArrowUp className="size-3.5" /></button>
+              <button type="button" title="Move down" disabled={i === lesson.links.length - 1 || busy} onClick={() => patch(x, { move: "down" })} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-ink disabled:opacity-30"><ArrowDown className="size-3.5" /></button>
+              <button type="button" title="Remove" onClick={() => remove(x)} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"><Trash2 className="size-3.5" /></button>
+            </li>
+          ))}
+        </ul>
       )}
-      <p className="mt-2 text-xs text-slate-500">Shown under the lesson text, with the same access as the lesson. Or add a <code>pdf_url</code> column to courses.csv.</p>
+      <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr]">
+        <Field label="Label (optional)" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Week 1 glossary" />
+        <Field label="Web address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." />
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <Button size="sm" variant="secondary" disabled={!url.trim()} loading={busy} onClick={() => add()}><Link2 className="size-4" /> Add link</Button>
+        <label className="cursor-pointer text-brand-600 hover:underline">or upload a file
+          <input type="file" className="sr-only" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) add(f); }} /></label>
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Students see these under the lesson text: files with a Download button (PDF, Word, Excel, PowerPoint, audio, video, images), links open in a new tab. The CSV import&apos;s <code>pdf_url</code> column adds a file here.</p>
       {error && <div className="mt-2"><ErrorNote>{error}</ErrorNote></div>}
     </div>
   );
 }
 
-function LessonEditor({ lesson, chapters, onSaved }: { lesson: Lesson; chapters: Chapter[]; onSaved: () => void }) {
+function LessonEditor({ lesson, chapters, onSaved, onDeleted }: { lesson: Lesson; chapters: Chapter[]; onSaved: () => void; onDeleted: (c: Course) => void }) {
   const [f, setF] = useState(lesson);
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -197,12 +219,20 @@ function LessonEditor({ lesson, chapters, onSaved }: { lesson: Lesson; chapters:
     setBusy(true);
     setMsg({});
     try {
-      const { id, number: _display, pdf: _pdf, ...body } = f;  // eslint-disable-line @typescript-eslint/no-unused-vars
+      const { id, number: _display, links: _links, ...body } = f;  // eslint-disable-line @typescript-eslint/no-unused-vars
       await api(`/admin/lessons/${id}`, { method: "PATCH", json: body });
       setMsg({ ok: "Lesson saved." });
       onSaved();
     } catch (e) { setMsg({ err: (e as Error).message }); }
     setBusy(false);
+  };
+
+  const remove = async () => {
+    if (!confirm(`Delete the lesson "${lesson.title}" for good? Its text, Links and Downloads files and students' completion ticks are removed. This cannot be undone. (To hide it but keep it, set its status to Archived.)`)) return;
+    setBusy(true);
+    setMsg({});
+    try { onDeleted(await api<Course>(`/admin/lessons/${lesson.id}`, { method: "DELETE" })); }
+    catch (e) { setMsg({ err: (e as Error).message }); setBusy(false); }
   };
 
   return (
@@ -214,7 +244,7 @@ function LessonEditor({ lesson, chapters, onSaved }: { lesson: Lesson; chapters:
       <label className="block"><span className="text-sm font-medium text-slate-700">Chapter</span>
         <select className={inputClass} value={f.chapter_id ?? ""} onChange={(e) => setF({ ...f, chapter_id: e.target.value || null })}>
           <option value="">Not in a chapter</option>
-          {chapters.map((ch) => <option key={ch.id} value={ch.id}>Chapter {ch.number}: {ch.title}</option>)}
+          {chapters.map((ch) => <option key={ch.id} value={ch.id}>{ch.title}</option>)}
         </select></label>
       <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
         <Field label="YouTube link or video URL" value={f.video_url} onChange={(e) => setF({ ...f, video_url: e.target.value })} placeholder="https://www.youtube.com/watch?v=..." />
@@ -223,7 +253,7 @@ function LessonEditor({ lesson, chapters, onSaved }: { lesson: Lesson; chapters:
       </div>
       <HtmlEditor label="Lesson text (HTML)" value={f.html_content} onChange={(html_content) => setF((x) => ({ ...x, html_content }))} heightClass="h-72" />
       <HtmlEditor label="Notes (shown to students under the lesson text)" value={f.notes_html} onChange={(notes_html) => setF((x) => ({ ...x, notes_html }))} />
-      <LessonPdf lesson={lesson} onSaved={onSaved} />
+      <LessonLinks lesson={lesson} onSaved={onSaved} />
       <div className="flex flex-wrap items-center gap-6 text-sm">
         <label className="flex items-center gap-2"><input type="checkbox" checked={f.is_free} onChange={(e) => setF({ ...f, is_free: e.target.checked })} className="accent-brand-600" /> Free lesson</label>
         <label className="flex items-center gap-2">Status
@@ -233,7 +263,8 @@ function LessonEditor({ lesson, chapters, onSaved }: { lesson: Lesson; chapters:
       </div>
       {msg.ok && <SuccessNote>{msg.ok}</SuccessNote>}
       {msg.err && <ErrorNote>{msg.err}</ErrorNote>}
-      <div className="flex justify-end"><Button onClick={save} loading={busy}>Save lesson</Button></div>
+      <div className="flex items-center justify-between gap-3"><Button variant="ghost" onClick={remove} disabled={busy} className="text-rose-600"><Trash2 className="size-4" /> Delete lesson</Button>
+        <Button onClick={save} loading={busy}>Save lesson</Button></div>
     </Card>
   );
 }

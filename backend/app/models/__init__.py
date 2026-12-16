@@ -10,6 +10,7 @@ from .other import (  # noqa: F401
                     ImportJob,
                     Job,
                     Lesson,
+                    LessonLink,
                     LessonProgress,
                     Payment,
                     Plan,

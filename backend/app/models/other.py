@@ -23,7 +23,8 @@ class Course(IdMixin, Base):
                                                                index=True)
     # None = a Benchmark course for every student; otherwise the teacher who made it, shown only to their students.
     owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
-    image_key: Mapped[str] = mapped_column(String(400), default="")  # cover image; services/content_images.py
+    image_key: Mapped[str] = mapped_column(String(400), default="")  # thumbnail (course card); content_images.py
+    banner_key: Mapped[str] = mapped_column(String(400), default="")  # wide banner on the Course Overview page
     at_a_glance_html: Mapped[str] = mapped_column(Text, default="")  # Course Overview section; sanitised on write
 
     language_pair = relationship("LanguagePair", lazy="joined")
@@ -55,11 +56,6 @@ class Lesson(IdMixin, Base):
     html_content: Mapped[str] = mapped_column(Text, default="")  # sanitised on write
     notes_html: Mapped[str] = mapped_column(Text, default="")  # shown under the lesson text; sanitised on write
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # as entered; never estimated
-    # Optional PDF handout, stored privately and served only through /api/lessons/{id}/pdf (same access as the lesson).
-    pdf_key: Mapped[str] = mapped_column(String(400), default="")
-    pdf_name: Mapped[str] = mapped_column(String(255), default="")
-    pdf_size: Mapped[int] = mapped_column(Integer, default=0)
-    pdf_source_url: Mapped[str] = mapped_column(String(1000), default="")  # courses.csv pdf_url it was fetched from
     is_free: Mapped[bool] = mapped_column(default=False)
     status: Mapped[ContentStatus] = mapped_column(enum_col(ContentStatus), default=ContentStatus.PUBLISHED)
     chapter_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("course_chapters.id", ondelete="SET NULL"),
@@ -67,6 +63,25 @@ class Lesson(IdMixin, Base):
 
     course: Mapped[Course] = relationship(back_populates="lessons")
     chapter = relationship("CourseChapter")
+    links: Mapped[list["LessonLink"]] = relationship(
+        back_populates="lesson", order_by="LessonLink.sort_order", cascade="all, delete-orphan")
+
+
+class LessonLink(IdMixin, Base):
+    """One item under "Links and Downloads": a file stored privately (served with the lesson's access, as a download)
+    or a web address. Exactly one of file_key / url is set."""
+    __tablename__ = "lesson_links"
+    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lessons.id", ondelete="CASCADE"), index=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    label: Mapped[str] = mapped_column(String(200), default="")  # shown instead of the file name / address
+    url: Mapped[str] = mapped_column(String(1000), default="")
+    file_key: Mapped[str] = mapped_column(String(400), default="")
+    file_name: Mapped[str] = mapped_column(String(255), default="")
+    file_size: Mapped[int] = mapped_column(Integer, default=0)
+    content_type: Mapped[str] = mapped_column(String(100), default="")
+    source_url: Mapped[str] = mapped_column(String(1000), default="")  # courses.csv pdf_url the file was fetched from
+
+    lesson: Mapped[Lesson] = relationship(back_populates="links")
 
 
 class LessonProgress(IdMixin, Base):

@@ -2,16 +2,16 @@
 shown only to that teacher's students (services/teachers.py)."""
 import uuid
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import CurrentUser, require_staff
-from ..models import ContentStatus, Course, CourseChapter, Lesson
+from ..models import ContentStatus, Course, CourseChapter, Lesson, LessonLink
 from ..services import courses as outline_svc
-from ..services import content_images, lesson_pdf, teachers
+from ..services import content_images, lesson_links, teachers
 from ..services.html import sanitize
 from ..settings import get_settings
 from .admin_content import _lang, _pair
@@ -24,7 +24,8 @@ def lesson_dict(lesson: Lesson, number: str | None = None) -> dict:
             "video_url": lesson.video_url, "html_content": lesson.html_content, "notes_html": lesson.notes_html,
             "duration_minutes": lesson.duration_minutes, "is_free": lesson.is_free, "status": lesson.status.value,
             "chapter_id": str(lesson.chapter_id) if lesson.chapter_id else None,
-            "number": number, "pdf": lesson_pdf.as_dict(lesson, f"/api/admin/lessons/{lesson.id}/pdf")}
+            "number": number,
+            "links": lesson_links.as_list(lesson, lambda x: f"/api/admin/lessons/{lesson.id}/links/{x.id}/file")}
 
 
 def course_dict(c: Course, lessons: bool = False) -> dict:
@@ -33,6 +34,7 @@ def course_dict(c: Course, lessons: bool = False) -> dict:
            "sort_order": c.sort_order, **_lang(c.language_pair),
            "owner": {"id": str(c.owner.id), "name": c.owner.full_name} if c.owner else None,
            "image_url": content_images.url(c, f"/api/courses/{c.id}/image"),
+           "banner_url": content_images.url(c, f"/api/courses/{c.id}/banner", "banner_key"),
            "lesson_count": sum(1 for lesson in c.lessons if lesson.status != ContentStatus.ARCHIVED)}
     if lessons:
         numbers = outline_svc.display_numbers(c, published_only=False)
@@ -124,24 +126,49 @@ def update_course(course_id: uuid.UUID, body: CourseIn, cu: CurrentUser = Depend
     return course_dict(c, lessons=True)
 
 
-@router.post("/courses/{course_id}/image")
-async def upload_course_image(course_id: uuid.UUID, file: UploadFile = File(...),
-                              cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+# Two images per course: the thumbnail (image_key, on the course card) and the banner (banner_key, across the top of
+# the Course Overview page). Separate so a portrait thumbnail is not stretched into the wide banner.
+IMAGE_FIELDS = {"image": ("image_key", "course-images"), "banner": ("banner_key", "course-banners")}
+
+
+async def _upload_image(kind: str, course_id: uuid.UUID, file: UploadFile, cu: CurrentUser, db: Session) -> dict:
+    field, folder = IMAGE_FIELDS[kind]
     c = _course(db, course_id, cu)
     try:
-        content_images.store(c, "course-images", await file.read(get_settings().content_image_max_mb * 1024 * 1024 + 1))
+        content_images.store(c, folder, await file.read(get_settings().content_image_max_mb * 1024 * 1024 + 1), field)
     except content_images.ImageError as e:
         raise HTTPException(400, str(e)) from e
     db.commit()
     return course_dict(c, lessons=True)
 
 
-@router.delete("/courses/{course_id}/image")
-def remove_course_image(course_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+def _remove_image(kind: str, course_id: uuid.UUID, cu: CurrentUser, db: Session) -> dict:
     c = _course(db, course_id, cu)
-    content_images.remove(c)
+    content_images.remove(c, IMAGE_FIELDS[kind][0])
     db.commit()
     return course_dict(c, lessons=True)
+
+
+@router.post("/courses/{course_id}/image")
+async def upload_course_image(course_id: uuid.UUID, file: UploadFile = File(...),
+                              cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    return await _upload_image("image", course_id, file, cu, db)
+
+
+@router.delete("/courses/{course_id}/image")
+def remove_course_image(course_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    return _remove_image("image", course_id, cu, db)
+
+
+@router.post("/courses/{course_id}/banner")
+async def upload_course_banner(course_id: uuid.UUID, file: UploadFile = File(...),
+                               cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    return await _upload_image("banner", course_id, file, cu, db)
+
+
+@router.delete("/courses/{course_id}/banner")
+def remove_course_banner(course_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    return _remove_image("banner", course_id, cu, db)
 
 
 class LessonIn(BaseModel):
@@ -195,35 +222,95 @@ def update_lesson(lesson_id: uuid.UUID, body: LessonIn, cu: CurrentUser = Depend
     return lesson_dict(lesson)
 
 
-@router.post("/lessons/{lesson_id}/pdf")
-async def upload_lesson_pdf(lesson_id: uuid.UUID, file: UploadFile = File(...),
-                            cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+@router.delete("/lessons/{lesson_id}")
+def delete_lesson(lesson_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    """Deletes the lesson for good, with its Links and Downloads files and students' completion ticks.
+    (Archived hides a lesson and keeps it.)"""
     lesson = _lesson(db, lesson_id, cu)
-    limit = get_settings().resource_max_mb * 1024 * 1024
-    data = await file.read(limit + 1)
-    if len(data) > limit:
-        raise HTTPException(413, f"The file is larger than {get_settings().resource_max_mb} MB")
+    c = lesson.course
+    for link in lesson.links:
+        lesson_links.delete_file(link)
+    c.lessons.remove(lesson)
+    db.delete(lesson)
+    db.commit()
+    db.refresh(c)
+    return course_dict(c, lessons=True)
+
+
+# ------------------------------------------------------------------ links and downloads
+
+def _link(lesson: Lesson, link_id: uuid.UUID) -> LessonLink:
+    link = next((x for x in lesson.links if x.id == link_id), None)
+    if not link:
+        raise HTTPException(404, "Link not found")
+    return link
+
+
+@router.post("/lessons/{lesson_id}/links", status_code=201)
+async def add_lesson_link(lesson_id: uuid.UUID, file: UploadFile | None = File(default=None),
+                          url: str = Form(default=""), label: str = Form(default="", max_length=200),
+                          cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    """A file (multipart "file") or a web address ("url"), with an optional label shown instead of its name."""
+    lesson = _lesson(db, lesson_id, cu)
     try:
-        lesson_pdf.store(lesson, file.filename or "lesson.pdf", data)
-    except lesson_pdf.LessonPdfError as e:
+        if file is not None:
+            limit = get_settings().resource_max_mb * 1024 * 1024
+            data = await file.read(limit + 1)
+            if len(data) > limit:
+                raise HTTPException(413, f"The file is larger than {get_settings().resource_max_mb} MB")
+            lesson_links.add_file(lesson, file.filename or "file", data, label)
+        elif url.strip():
+            lesson_links.add_url(lesson, url, label)
+        else:
+            raise HTTPException(400, "Choose a file or enter a link")
+    except lesson_links.LessonLinkError as e:
         raise HTTPException(400, str(e)) from e
-    lesson.pdf_source_url = ""
     db.commit()
     return lesson_dict(lesson)
 
 
-@router.delete("/lessons/{lesson_id}/pdf")
-def remove_lesson_pdf(lesson_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+class LinkIn(BaseModel):
+    label: str | None = Field(default=None, max_length=200)
+    url: str | None = Field(default=None, max_length=1000)  # web-address links only
+    move: str | None = Field(default=None, pattern="^(up|down)$")
+
+
+@router.patch("/lessons/{lesson_id}/links/{link_id}")
+def update_lesson_link(lesson_id: uuid.UUID, link_id: uuid.UUID, body: LinkIn, cu: CurrentUser = Depends(require_staff),
+                       db: Session = Depends(get_db)):
     lesson = _lesson(db, lesson_id, cu)
-    lesson_pdf.remove(lesson)
+    link = _link(lesson, link_id)
+    if body.label is not None:
+        link.label = body.label.strip()
+    if body.url is not None:
+        if link.file_key:
+            raise HTTPException(400, "This item is a file; remove it and add a link instead")
+        if not body.url.strip().startswith(("https://", "http://")):
+            raise HTTPException(400, "The link must be a web address starting with https://")
+        link.url = body.url.strip()
+    if body.move:
+        lesson_links.move(lesson, link, body.move)
+    db.commit()
+    db.refresh(lesson)
+    return lesson_dict(lesson)
+
+
+@router.delete("/lessons/{lesson_id}/links/{link_id}")
+def delete_lesson_link(lesson_id: uuid.UUID, link_id: uuid.UUID, cu: CurrentUser = Depends(require_staff),
+                       db: Session = Depends(get_db)):
+    lesson = _lesson(db, lesson_id, cu)
+    link = _link(lesson, link_id)
+    lesson_links.delete_file(link)
+    lesson.links.remove(link)
     db.commit()
     return lesson_dict(lesson)
 
 
-@router.get("/lessons/{lesson_id}/pdf")
-def admin_lesson_pdf(lesson_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
-    """Editor preview, including draft lessons."""
-    return lesson_pdf.response(_lesson(db, lesson_id, cu))
+@router.get("/lessons/{lesson_id}/links/{link_id}/file")
+def admin_lesson_file(lesson_id: uuid.UUID, link_id: uuid.UUID, cu: CurrentUser = Depends(require_staff),
+                      db: Session = Depends(get_db)):
+    """Editor download, including draft lessons."""
+    return lesson_links.response(_link(_lesson(db, lesson_id, cu), link_id))
 
 
 # ------------------------------------------------------------------ chapters

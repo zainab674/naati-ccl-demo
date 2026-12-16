@@ -7,9 +7,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import CurrentUser, current_user, ensure_access, is_locked
-from ..models import ContentStatus, Course, Lesson, LessonProgress
+from ..models import ContentStatus, Course, Lesson, LessonLink, LessonProgress
 from ..services import courses as outline_svc
-from ..services import activity, content_images, languages, lesson_pdf, teachers
+from ..services import activity, content_images, languages, lesson_links, teachers
 
 router = APIRouter(prefix="/api", tags=["courses"])
 
@@ -91,6 +91,7 @@ def course(course_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Se
 
     groups = outline_svc.outline(c)
     return {"id": str(c.id), "title": c.title, "description": c.description, "image_url": _image_url(c),
+            "banner_url": content_images.url(c, f"/api/courses/{c.id}/banner", "banner_key"),
             "at_a_glance_html": c.at_a_glance_html,  # sanitised on write
             "duration_minutes": _duration([x for g in groups for x in g.lessons]),
             "chapters": [{"id": str(g.chapter.id) if g.chapter else None, "number": g.chapter.number if g.chapter else None,
@@ -102,12 +103,23 @@ def course(course_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Se
 
 @router.get("/courses/{course_id}/image")
 def course_image(course_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+    """The thumbnail (course card)."""
+    return _image(db, course_id, cu, "image_key")
+
+
+@router.get("/courses/{course_id}/banner")
+def course_banner(course_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+    """The wide banner on the Course Overview page."""
+    return _image(db, course_id, cu, "banner_key")
+
+
+def _image(db: Session, course_id: uuid.UUID, cu: CurrentUser, field: str):
     """Also shown on locked courses. Drafts: only to whoever can edit the course (editor preview)."""
     c = db.get(Course, course_id)
     editor = c and (cu.user.is_admin or c.owner_id == cu.id)
     if not c or not (editor or (c.status == ContentStatus.PUBLISHED and teachers.sees_course(cu.user, c))):
         raise HTTPException(404, "Course not found")
-    res = content_images.response(c)
+    res = content_images.response(c, field)
     if res is None:
         raise HTTPException(404, "No image")
     return res
@@ -129,16 +141,20 @@ def lesson(lesson_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Se
             "chapter": {"number": les.chapter.number, "title": les.chapter.title} if les.chapter else None,
             "title": les.title, "video_url": les.video_url, "html_content": les.html_content,  # sanitised on write
             "notes_html": les.notes_html, "duration_minutes": les.duration_minutes,
-            "pdf": lesson_pdf.as_dict(les, f"/api/lessons/{les.id}/pdf"),
+            "links": lesson_links.as_list(les, lambda x: f"/api/lessons/{les.id}/links/{x.id}/file"),
             "completed": les.id in _done(db, cu.id),
             "next": {"id": str(nxt.id), "title": nxt.title, "locked": is_locked(cu.user, _lesson_free(c, nxt))} if nxt else None,
             "previous": {"id": str(prev.id), "title": prev.title} if prev else None}
 
 
-@router.get("/lessons/{lesson_id}/pdf")
-def pdf(lesson_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+@router.get("/lessons/{lesson_id}/links/{link_id}/file")
+def lesson_file(lesson_id: uuid.UUID, link_id: uuid.UUID, cu: CurrentUser = Depends(current_user),
+                db: Session = Depends(get_db)):
     lesson(lesson_id, cu, db)  # same visibility and access checks
-    return lesson_pdf.response(db.get(Lesson, lesson_id))
+    link = db.get(LessonLink, link_id)
+    if not link or link.lesson_id != lesson_id:
+        raise HTTPException(404, "File not found")
+    return lesson_links.response(link)
 
 
 @router.post("/lessons/{lesson_id}/complete")
