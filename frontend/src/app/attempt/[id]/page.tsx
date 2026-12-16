@@ -53,6 +53,9 @@ const TEAL = "#008d7f";
 const EXAMPLE_AUDIO = "/exam/example-segment.mp3";
 const EXAMPLE_WAVEFORM = "/exam/example-waveform.png";
 
+/** Shown whenever the camera is off or unavailable (client, 2026-12-16). */
+const CAMERA_OPTIONAL = "You can continue without a camera. In the real NAATI CCL test a camera may be required, so check it works before your test day.";
+
 /** Why the camera could not start, in words a student can act on. */
 function cameraProblem(e: unknown): string {
   const err = e as DOMException;
@@ -64,7 +67,7 @@ function cameraProblem(e: unknown): string {
     return "Your computer is blocking the camera. In Windows: Settings > Privacy & security > Camera, turn on camera access for apps and desktop apps.";
   }
   if (err?.name === "NotAllowedError") return "The camera is blocked for this site. Allow it from the lock icon in the address bar.";
-  return "The camera could not start. Try again, or continue without it.";
+  return "The camera could not start. Try again.";
 }
 const nowMs = () => Date.now();
 
@@ -210,6 +213,7 @@ export default function Player() {
       // No camera (or camera refused): carry on with the microphone only, unless the camera is required.
       s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       if (st?.config.camera?.required) setDeviceError("A camera is required for this test. Allow the camera and reload.");
+      else setCameraIssue((x) => `${x} ${CAMERA_OPTIONAL}`);
       api(`/attempts/${id}/integrity`, { method: "POST", json: { type: "camera_unavailable", detail: (e as DOMException)?.name } }).catch(() => {});
     }
     streamRef.current = s;
@@ -239,7 +243,9 @@ export default function Player() {
     (async () => {
       let state: "granted" | "denied" | "prompt" = "prompt";
       try {
-        const names = (st?.config.camera?.preview !== false ? ["microphone", "camera"] : ["microphone"]) as PermissionName[];
+        // Only the microphone decides: a blocked or missing camera never stops the test (getDevices carries on
+        // without it and the camera box says so), unless ccl.yaml camera.required is set.
+        const names = (st?.config.camera?.required ? ["microphone", "camera"] : ["microphone"]) as PermissionName[];
         const results = await Promise.all(names.map((n) => navigator.permissions.query({ name: n })));
         state = results.some((r) => r.state === "denied") ? "denied" : results.every((r) => r.state === "granted") ? "granted" : "prompt";
       } catch { /* Permissions API not available for camera/mic in this browser: just ask */ }
@@ -268,7 +274,7 @@ export default function Player() {
         s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: true });
         setCameraIssue("");
       } catch (e) {
-        if (manual) setCameraIssue(cameraProblem(e));
+        if (manual) setCameraIssue(st?.config.camera?.required ? cameraProblem(e) : `${cameraProblem(e)} ${CAMERA_OPTIONAL}`);
         s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       }
       streamRef.current = s;
@@ -287,7 +293,7 @@ export default function Player() {
     const audioOnly = new MediaStream(current.getAudioTracks());
     streamRef.current = audioOnly;
     setStream(audioOnly);
-    setCameraIssue("You turned the camera off.");
+    setCameraIssue(`You turned the camera off. ${CAMERA_OPTIONAL}`);
   };
 
   useEffect(() => {
@@ -604,19 +610,20 @@ export default function Player() {
       </ExamModal>
 
       <ExamModal open={!!devicePrompt} onClose={() => setDevicePrompt(null)}
-        title={devicePrompt === "denied" ? "Camera and microphone blocked" : devicePrompt === "nodevice" ? "No microphone found" : "Camera and microphone"}
+        title={devicePrompt === "denied" ? "Microphone blocked" : devicePrompt === "nodevice" ? "No microphone found" : "Microphone and camera"}
         actions={devicePrompt === "denied"
           ? <><ExamTextBtn onClick={() => window.location.reload()}>Reload page</ExamTextBtn><ExamPill onClick={requestDevices} disabled={asking}>Try again</ExamPill></>
           : <ExamPill onClick={requestDevices} disabled={asking}>{asking ? "Waiting…" : devicePrompt === "nodevice" ? "Try again" : "Allow"}</ExamPill>}>
         {devicePrompt === "ask" && <>
           <p>This test records your answers with your <b>microphone</b>{st.config.camera?.preview !== false && <> and shows your <b>camera</b> on screen (the video is not recorded or uploaded)</>}.</p>
+          {st.config.camera?.preview !== false && !st.config.camera?.required && <p className="mt-2">The camera is optional here: if you have no camera or do not allow it, you can still take this test.</p>}
           <p className="mt-2">Click <b>Allow</b>, then choose <b>Allow</b> when your browser asks.</p>
         </>}
         {devicePrompt === "denied" && <>
           <p>Your browser is blocking access, so it will not ask again until you change the setting:</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5">
             <li>Click the <Lock className="inline size-3.5" /> icon at the left of the address bar.</li>
-            <li>Set <b>Microphone</b>{st.config.camera?.preview !== false && <> and <b>Camera</b></>} to <b>Allow</b>.</li>
+            <li>Set <b>Microphone</b>{st.config.camera?.required && <> and <b>Camera</b></>} to <b>Allow</b>{st.config.camera?.preview !== false && !st.config.camera?.required && <> (the camera can stay blocked)</>}.</li>
             <li>Click <b>Try again</b>.</li>
           </ol>
         </>}
@@ -650,7 +657,7 @@ export default function Player() {
                 <div className="h-2" />
                 <p><Rich text={st.config.information_2} /></p>
                 <p>Click on <b>Start</b> below the audio, to hear the segment and test your microphone and camera.</p>
-                <p>You should be able to see yourself, and notice soundwaves when you start speaking after the chime.</p>
+                <p>You should be able to see yourself, and notice soundwaves when you start speaking after the chime.{!st.config.camera?.required && <> The camera is optional in this practice platform.</>}</p>
                 <p>Click on <b>Finish attempt</b>, to upload.</p>
                 <p>Click the <b>Play</b> button after you have spoken and listen back to the audio to ensure your voice has been recorded.</p>
                 <p>(the Play button is only available on the example segment to test your microphone)</p>
