@@ -1,0 +1,41 @@
+# Speech-to-text settings per language, keyed by Language.code (the admin Languages page).
+#
+# Why: Whisper can answer in the wrong language or script. The client recorded Punjabi and the transcript came back as
+# Hindi (Devanagari). The language hint alone is not always enough, so for each LOTE we say which writing system the
+# transcript must use. If most of the non-Latin letters in a transcript are in another script, the answer is
+# transcribed once more with `retry_model` and `prompt`. If it is still wrong, the segment is flagged
+# ("script_mismatch") in its STT run so the admin review shows it.
+#
+#   script:      gurmukhi | devanagari | gujarati | malayalam | arabic | han | japanese | latin (latin: no check)
+#   model:       STT model to use first for this language (default: STT_MODEL from .env)
+#   retry_model: model for the second try when the script is wrong (default: STT_FALLBACK_MODEL)
+#   prompt:      a short neutral sentence in the language's own script. It nudges Whisper towards that script.
+#                Never put the expected interpretation here: it would bias the transcript towards the answer.
+#
+# A language not listed here is transcribed with its hint only and is not script-checked.
+
+languages:
+  pa:
+    script: gurmukhi
+    model: whisper-large-v3      # large-v3-turbo is weaker on Punjabi; the full model is worth the extra cost
+    prompt: "ਇਹ ਪੰਜਾਬੀ ਵਿੱਚ ਗੱਲਬਾਤ ਹੈ।"
+  hi:
+    script: devanagari
+    prompt: "यह हिंदी में बातचीत है।"
+  ne:
+    script: devanagari
+    prompt: "यो नेपालीमा कुराकानी हो।"
+  ur:
+    script: arabic
+    prompt: "یہ اردو میں گفتگو ہے۔"
+  ar:
+    script: arabic
+  gu:
+    script: gujarati
+    prompt: "આ ગુજરાતીમાં વાતચીત છે."
+  ml:
+    script: malayalam
+  zh:
+    script: han
+  ja:
+    script: japanese

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ...db import utcnow
 from ...models import AIScoringRun, RunStatus, SegmentAttempt
 from ...settings import get_settings
+from .. import stt_language
 from ..storage import get_storage
 from ..stt import STTError, Transcript, get_stt, normalise_audio
 
@@ -29,15 +30,29 @@ def transcribe_segment(db: Session, sa: SegmentAttempt, work_dir: Path | None = 
     flac = normalise_audio(src, work / "answer.flac")
 
     target = sa.segment.target_language
+    hint = stt_language.hint(target)
+    lang_cfg = stt_language.settings_for(target)
     provider = get_stt(mock_answer(sa))
     run = AIScoringRun(segment_attempt_id=sa.id, source_language_id=sa.source_language_id,
                        target_language_id=sa.target_language_id, kind="stt", provider=provider.name,
-                       model=provider.model_name(),
-                       request_data={"language": target.stt_code or target.code, "audio_key": sa.audio_user,
-                                     "bytes": len(raw)})
+                       model=lang_cfg.get("model") or provider.model_name(),
+                       request_data={"language": hint, "audio_key": sa.audio_user, "bytes": len(raw)})
     db.add(run)
+    script_note = None
     try:
-        t = provider.transcribe(flac, target.stt_code or None)
+        t = provider.transcribe(flac, hint, model=lang_cfg.get("model"))
+        wrong = stt_language.wrong_script(t.text, target)
+        if wrong:
+            # Wrong writing system (e.g. Punjabi written as Hindi): once more with the retry model and a priming prompt.
+            script_note = {"first_try_script": wrong, "retried": True, "script_mismatch": True}
+            try:
+                retry = provider.transcribe(flac, hint, prompt=lang_cfg.get("prompt", ""),
+                                            model=lang_cfg.get("retry_model") or get_settings().stt_fallback_model)
+            except STTError as e:  # keep the first transcript, flagged
+                script_note["retry_error"] = str(e)[:300]
+            else:
+                if not stt_language.wrong_script(retry.text, target):
+                    t, script_note["script_mismatch"] = retry, False
     except STTError as e:
         run.status, run.error_message, run.completed_at = RunStatus.FAILED, str(e)[:2000], utcnow()
         db.commit()
@@ -47,6 +62,8 @@ def transcribe_segment(db: Session, sa: SegmentAttempt, work_dir: Path | None = 
     run.processed_result = {"text": t.text, "language": t.language, "confidence": t.confidence, "words": len(t.words)}
     if t.fallback_reason:
         run.processed_result["fallback_reason"] = t.fallback_reason
+    if script_note:
+        run.processed_result["script_check"] = script_note
     sa.transcript_user, sa.stt_words, sa.stt_provider, sa.stt_model = t.text, t.words, t.provider, t.model
     db.commit()
     return t, flac

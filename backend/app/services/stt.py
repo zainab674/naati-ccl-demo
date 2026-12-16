@@ -40,7 +40,8 @@ def normalise_audio(src: Path, dest: Path) -> Path:
 class STTProvider:
     name = "base"
 
-    def transcribe(self, audio: Path, language: str | None, prompt: str = "") -> Transcript:
+    def transcribe(self, audio: Path, language: str | None, prompt: str = "", model: str | None = None) -> Transcript:
+        """model: a per-language model to try first (config/stt.yaml); providers without model choice ignore it."""
         raise NotImplementedError
 
     def model_name(self) -> str:
@@ -85,8 +86,9 @@ class GroqProvider(STTProvider):
         data = result.model_dump() if hasattr(result, "model_dump") else dict(result)
         return parse_verbose_json(data, self.name, model)
 
-    def transcribe(self, audio, language, prompt=""):
-        model, fallback = self._models()
+    def transcribe(self, audio, language, prompt="", model=None):
+        default, fallback = self._models()
+        model = model or default
         try:
             return self._call(model, audio, language, prompt)
         except STTError as e:
@@ -140,7 +142,7 @@ class AssemblyAIProvider(STTProvider):
     def model_name(self) -> str:
         return get_settings().assemblyai_speech_model or "assemblyai-default"
 
-    def transcribe(self, audio, language, prompt=""):
+    def transcribe(self, audio, language, prompt="", model=None):
         import httpx
 
         s = get_settings()
@@ -203,9 +205,9 @@ class FallbackProvider(STTProvider):
     def model_name(self) -> str:
         return self.main.model_name()
 
-    def transcribe(self, audio, language, prompt=""):
+    def transcribe(self, audio, language, prompt="", model=None):
         try:
-            return self.main.transcribe(audio, language, prompt)
+            return self.main.transcribe(audio, language, prompt, model)
         except STTError as e:
             log.warning("STT %s failed (%s); trying backup %s", self.main.name, e, self.backup.name)
             try:
@@ -226,7 +228,7 @@ class MockProvider(STTProvider):
     def __init__(self, text: str = ""):
         self.text = text
 
-    def transcribe(self, audio, language, prompt=""):
+    def transcribe(self, audio, language, prompt="", model=None):
         text = MockProvider.override if MockProvider.override is not None else self.text
         words, t = [], 1.0
         for w in text.split():
