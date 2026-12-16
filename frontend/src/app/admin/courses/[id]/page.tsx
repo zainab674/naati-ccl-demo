@@ -61,6 +61,17 @@ export default function CourseEditor() {
     } catch (e) { setMsg({ err: (e as Error).message }); }
   };
 
+  /** Same delete as the lesson editor's button: for good, with its files and students' completion ticks. */
+  const deleteLesson = async (l: Lesson) => {
+    if (!confirm(`Delete the lesson "${l.title}" for good? Its text, Links and Downloads files and students' completion ticks are removed. This cannot be undone. (To hide it but keep it, set its status to Archived.)`)) return;
+    setMsg({});
+    try {
+      apply(await api<Course>(`/admin/lessons/${l.id}`, { method: "DELETE" }));
+      if (selected === l.id) setSelected(null);
+      setMsg({ ok: "Lesson deleted." });
+    } catch (e) { setMsg({ err: (e as Error).message }); }
+  };
+
   const chapterAction = async (path: string, init: Parameters<typeof api>[1]) => {
     setMsg({});
     try { setC(await api<Course>(path, init)); } catch (e) { setMsg({ err: (e as Error).message }); }
@@ -131,11 +142,13 @@ export default function CourseEditor() {
                 )}
                 <ul className="divide-y divide-slate-100">
                   {lessons.map((l) => (
-                    <li key={l.id}>
-                      <button onClick={() => setSelected(l.id)} className={cx("flex w-full items-center justify-between gap-2 px-4 py-3 text-left text-sm hover:bg-slate-50", selected === l.id && "bg-brand-50")}>
-                        <span>{l.title}</span>
-                        <span className="space-x-1">{l.is_free && <Badge tone="brand">Free</Badge>}{l.status !== "Published" && <Badge tone={statusTone(l.status)}>{l.status}</Badge>}</span>
+                    <li key={l.id} className={cx("group flex items-center hover:bg-slate-50", selected === l.id && "bg-brand-50")}>
+                      <button onClick={() => setSelected(l.id)} className="flex min-w-0 flex-1 items-center justify-between gap-2 py-3 pl-4 pr-1 text-left text-sm">
+                        <span className="min-w-0 truncate">{l.title}</span>
+                        <span className="shrink-0 space-x-1">{l.is_free && <Badge tone="brand">Free</Badge>}{l.status !== "Published" && <Badge tone={statusTone(l.status)}>{l.status}</Badge>}</span>
                       </button>
+                      <button title="Delete lesson" aria-label={`Delete lesson ${l.title}`} onClick={() => deleteLesson(l)}
+                        className="mr-2 shrink-0 rounded p-1 text-slate-400 hover:bg-white hover:text-rose-600"><Trash2 className="size-3.5" /></button>
                     </li>
                   ))}
                 </ul>
