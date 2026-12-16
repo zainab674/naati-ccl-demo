@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BookOpen, ChevronDown, ClipboardCheck, CreditCard, Eye, Flag, GraduationCap, LayoutDashboard, Library, LogOut, Megaphone, Menu, PanelLeftClose, PanelLeftOpen, Settings, Shield, Sparkles, Target, Upload, UserCog, Users, UsersRound, X,
+  BookOpen, ChevronDown, ClipboardCheck, CreditCard, Eye, Flag, GraduationCap, LayoutDashboard, Library, LogOut, Megaphone, Menu, PanelLeftClose, PanelLeftOpen, Receipt, Settings, Shield, Sparkles, Target, Upload, UserCog, Users, UsersRound, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -43,6 +43,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/courses", label: "Courses", icon: GraduationCap },
   { href: "/admin/resources", label: "Resources", icon: Library, adminOnly: true },
   { href: "/admin/plans", label: "Plans and pricing", icon: CreditCard, adminOnly: true },
+  { href: "/admin/payments", label: "Payments", icon: Receipt, adminOnly: true },
   { href: "/admin/announcements", label: "Announcements", icon: Megaphone, adminOnly: true },
   { href: "/admin/imports", label: "CSV import", icon: Upload, adminOnly: true },
   { href: "/admin/team", label: "Team", icon: UserCog, adminOnly: true },

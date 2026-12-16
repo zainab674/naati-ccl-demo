@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from .db import SessionLocal
 from .middleware import SecurityMiddleware
-from .routers import (admin, admin_content, admin_courses, admin_enrolment, admin_imports, admin_plans, admin_students,
+from .routers import (admin, admin_content, admin_courses, admin_enrolment, admin_imports, admin_payments, admin_plans, admin_students,
                       admin_team, announcements, auth, billing, courses, jobs, media, public, resources, settings, student)
 from .settings import get_settings
 
@@ -30,6 +30,7 @@ app.include_router(admin_students.router)
 app.include_router(admin_enrolment.router)
 app.include_router(admin_team.router)
 app.include_router(admin_plans.router)
+app.include_router(admin_payments.router)
 app.include_router(announcements.admin)
 app.include_router(student.router)
 app.include_router(media.router)
