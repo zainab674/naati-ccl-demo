@@ -73,3 +73,82 @@ def test_pasted_html_cannot_cover_the_page():
                    '<iframe src="https://evil.example">text</iframe>')
     assert 'class="bg-white text-lg"' in out
     assert "camera" not in out and "evil" not in out and "text</iframe>" not in out
+
+
+def test_stored_files_are_deleted_only_after_the_commit(db):
+    from app.models import Course
+    from app.services import content_images
+    from app.services.storage import get_storage
+    from .factories import make_course
+
+    png = b"\x89PNG" + b"\0" * 64
+    c = make_course(db, lessons=0)
+    content_images.store(c, "course-images", png)
+    db.commit()
+    old = c.image_key
+    content_images.remove(c)
+    db.rollback()  # the save failed: the course still points at its image, and the file is still there
+    assert get_storage().exists(old) and db.get(Course, c.id).image_key == old
+    content_images.remove(db.get(Course, c.id))
+    assert get_storage().exists(old)  # not yet committed
+    db.commit()
+    assert not get_storage().exists(old)
+
+
+def test_segment_link_outlives_a_long_intro(student_client, db):
+    from app.models import PlayGrant
+
+    from .factories import make_dialogue
+    from .test_dialogue_intro import _give_intro
+
+    d = make_dialogue(db, is_free=True, segments=1)
+    _give_intro(db, d)
+    d.intro_duration_seconds = 900.0  # a 15-minute introduction
+    db.commit()
+    aid = student_client.post("/api/attempts", json={"dialogue_id": str(d.id)}).json()["id"]
+    s1 = student_client.get(f"/api/attempts/{aid}/state").json()["dialogues"][0]["segments"][0]["segment_attempt_id"]
+    student_client.post(f"/api/attempts/{aid}/segments/{s1}/play")
+    grants = {g.part: g.expires_at for g in db.scalars(select(PlayGrant))}
+    assert (grants["segment"] - grants["intro"]).total_seconds() >= 899
+
+
+def test_admin_view_lists_transcripts_still_in_the_wrong_script(student_client, db):
+    import uuid as _uuid
+
+    from app.models import AIScoringRun, RunStatus
+    from app.routers.admin_students import _script_warnings
+
+    from .factories import make_dialogue
+
+    d = make_dialogue(db, is_free=True, segments=2)
+    aid = student_client.post("/api/attempts", json={"dialogue_id": str(d.id)}).json()["id"]
+    segs = [_uuid.UUID(s["segment_attempt_id"])
+            for s in student_client.get(f"/api/attempts/{aid}/state").json()["dialogues"][0]["segments"]]
+    for sa_id, mismatch in zip(segs, (True, False), strict=True):
+        db.add(AIScoringRun(segment_attempt_id=sa_id, kind="stt", provider="groq", model="m", status=RunStatus.SUCCESS,
+                            request_data={}, processed_result={"text": "x", "script_check": {
+                                "first_try_script": "devanagari", "retried": True, "script_mismatch": mismatch}}))
+    db.commit()
+    assert _script_warnings(db, segs) == {str(segs[0]): "devanagari"}
+
+
+def test_groq_falls_back_to_the_default_model_when_a_language_starts_on_the_fallback(monkeypatch):
+    from pathlib import Path
+
+    from app.services import stt
+    from app.services.stt import GroqProvider, STTError
+
+    s = stt.get_settings()
+    monkeypatch.setattr(s, "stt_model", "whisper-large-v3-turbo")
+    monkeypatch.setattr(s, "stt_fallback_model", "whisper-large-v3")
+    calls = []
+
+    def call(self, model, audio, language, prompt):
+        calls.append(model)
+        if model == "whisper-large-v3":
+            raise STTError("down")
+        return "ok"
+
+    monkeypatch.setattr(GroqProvider, "_call", call)
+    assert GroqProvider().transcribe(Path("x.flac"), "pa", model="whisper-large-v3") == "ok"
+    assert calls == ["whisper-large-v3", "whisper-large-v3-turbo"]

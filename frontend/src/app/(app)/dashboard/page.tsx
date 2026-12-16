@@ -127,6 +127,8 @@ function Average({ title, value, max }: { title: string; value: number | null; m
 
 function PerformanceSummary({ d }: { d: Dashboard }) {
   const p = d.performance;
+  const hasScores = [p.total_average, p.easy_average, p.difficult_average].some((v) => v !== null)
+    || p.categories.some((c) => c.average !== null);
   return (
     <section className="rounded-[14px] border-2 border-oet-panel-line bg-oet-panel p-5 sm:p-6">
       {!d.scores_validated && d.scores_shown && (
@@ -135,7 +137,9 @@ function PerformanceSummary({ d }: { d: Dashboard }) {
       <h2 className="text-xl font-bold text-[#111] sm:text-2xl">Performance Summary</h2>
       <p className="mt-1 text-sm text-slate-600">Your overall results and performance by category. Complete a practice dialogue or mock test to see your scores.
         Estimated scores, not official NAATI results.</p>
-      {!d.scores_shown && (
+      {/* scores_shown follows the student's chosen language; scores of attempts in a validated language can still
+          appear, and then this note would contradict them. */}
+      {!d.scores_shown && !hasScores && (
         <p className="mt-3 rounded-lg bg-white px-3 py-2 text-sm text-slate-600 ring-1 ring-brand-100">You get feedback on every practice attempt: the errors found,
           why they matter and a suggested version. Estimated scores will appear here once scoring for your language has been checked
           against certified examiners.</p>

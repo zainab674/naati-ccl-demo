@@ -188,3 +188,21 @@ def get_storage() -> Storage:
     if s.storage_backend == "db":
         return DbStorage()
     return S3Storage()
+
+
+def delete_after_commit(obj, key: str, prefix: bool = False) -> None:
+    """Deletes a stored file (or every file under a prefix) once the database change that stops pointing at it has
+    been committed, so a failed save never leaves a row pointing at a deleted file. A rollback keeps the file.
+    obj is any database object in the session making that change; without one the file is deleted at once."""
+    from sqlalchemy import event
+    from sqlalchemy.orm import object_session
+
+    def run(*_):
+        storage = get_storage()
+        storage.delete_prefix(key) if prefix else storage.delete(key)
+
+    session = object_session(obj)
+    if session is None:
+        run()
+        return
+    event.listen(session, "after_commit", run, once=True)

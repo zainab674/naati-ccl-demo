@@ -89,6 +89,10 @@ class GroqProvider(STTProvider):
     def transcribe(self, audio, language, prompt="", model=None):
         default, fallback = self._models()
         model = model or default
+        if fallback == model:
+            # A language set to use the fallback model first (config/stt.yaml, e.g. Punjabi on whisper-large-v3)
+            # falls back to the default model instead.
+            fallback = default
         try:
             return self._call(model, audio, language, prompt)
         except STTError as e:

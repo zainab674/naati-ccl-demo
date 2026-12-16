@@ -1,5 +1,6 @@
 """Student API: dashboard, dialogue library, mock tests, the test player, recordings."""
 import json
+import math
 import uuid
 from datetime import date
 
@@ -254,15 +255,17 @@ def play(attempt_id: uuid.UUID, segment_attempt_id: uuid.UUID, cu: CurrentUser =
     ref = svc.resolve(db, attempt_id, cu.user)
     sa = svc.segment_attempt(ref, segment_attempt_id)
     is_repeat = svc.register_play(db, ref, sa)
-    grant, exp = protection.new_grant(db, sa.id, cu.id, cu.sid)
     # The dialogue's introduction plays once, before the first segment's audio on its first Start (not on repeats).
-    intro_url = None
+    intro_url, intro_seconds = None, 0
     dialogue = sa.segment.dialogue
     first = min((s.segment.segment_number for s in sa.dialogue_attempt.segment_attempts), default=None)
     if (not is_repeat and dialogue.intro_media_status == "ready" and dialogue.intro_audio_file
             and sa.segment.segment_number == first):
         intro, intro_exp = protection.new_grant(db, sa.id, cu.id, cu.sid, part="intro")
         intro_url = protection.signed_url(str(intro.id), "index.m3u8", intro_exp)
+        intro_seconds = math.ceil(dialogue.intro_duration_seconds or 0)
+    # The segment's link must still work once the introduction has finished, however long it is.
+    grant, exp = protection.new_grant(db, sa.id, cu.id, cu.sid, extra_seconds=intro_seconds)
     db.commit()
     return {"url": protection.signed_url(str(grant.id), "index.m3u8", exp), "intro_url": intro_url, "is_repeat": is_repeat,
             "attempts": sa.play_count, "repeats_used": sa.dialogue_attempt.total_repeats,

@@ -12,6 +12,8 @@ import type { Results, SegmentResult } from "@/lib/results";
 type AdminAttempt = Results & {
   student: { id: string; name: string; email: string; subscription_status: string; flagged: boolean };
   integrity_events: { type: string; detail?: string; at: string }[];
+  /** Segment attempt id -> the writing system the transcript came out in, when it is not the language's own. */
+  script_warnings?: Record<string, string>;
 };
 type Run = { id: string; kind: string; provider: string; model: string; prompt_version: string; status: string; error_message: string;
   request_data: Record<string, unknown>; raw_response: unknown; processed_result: unknown; created_at: string };
@@ -53,6 +55,9 @@ export default function AdminAttempt() {
         {a.deductions && <span className="text-slate-600">{fmtDed(a.deductions.accuracy)} accuracy · {fmtDed(a.deductions.language)} language · {fmtDed(a.deductions.fluency)} fluency</span>}
         {a.demo_scoring && <Badge tone="amber">Mock providers</Badge>}
         {a.integrity_events.length > 0 && <span className="text-slate-500">Integrity: {a.integrity_events.map((e) => e.type).join(", ")}</span>}
+        {a.script_warnings && Object.keys(a.script_warnings).length > 0 && (
+          <Badge tone="amber">{Object.keys(a.script_warnings).length} transcript{Object.keys(a.script_warnings).length === 1 ? "" : "s"} in the wrong script</Badge>
+        )}
       </Card>
 
       {a.dialogues.map((d) => (
@@ -67,6 +72,12 @@ export default function AdminAttempt() {
                     <button onClick={() => setTarget({ seg: s.segment_attempt_id, t: { kind, id: item.id, deduction: item.deduction ?? 0 } })}
                       className="text-xs font-medium text-brand-600 hover:underline">Override</button>
                   )} />
+                {a.script_warnings?.[s.segment_attempt_id] && (
+                  <p className="mt-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
+                    <b>Check the transcript:</b> speech-to-text wrote this answer in {a.script_warnings[s.segment_attempt_id]} script,
+                    not the language&apos;s own, even after a retry. Listen to the recording before trusting this segment&apos;s score.
+                  </p>
+                )}
                 <AdminSegmentTools seg={s} onAction={action} onRuns={() => setRunsFor(s.segment_attempt_id)} />
               </div>
             ))}
@@ -150,7 +161,8 @@ function RunsModal({ segmentAttemptId, onClose }: { segmentAttemptId: string | n
         <div className="space-y-4">
           {runs.map((r) => (
             <details key={r.id} className="rounded-lg ring-1 ring-slate-200" open={r.kind === "evaluation"}>
-              <summary className="cursor-pointer px-4 py-2 text-sm"><b>{r.kind}</b> · {r.provider} / {r.model} {r.prompt_version && `· ${r.prompt_version}`} · <Badge tone={r.status === "Success" ? "green" : "red"}>{r.status}</Badge> {r.error_message}</summary>
+              <summary className="cursor-pointer px-4 py-2 text-sm"><b>{r.kind}</b> · {r.provider} / {r.model} {r.prompt_version && `· ${r.prompt_version}`} · <Badge tone={r.status === "Success" ? "green" : "red"}>{r.status}</Badge>
+                {(r.processed_result as { script_check?: { script_mismatch?: boolean } } | null)?.script_check?.script_mismatch && <> <Badge tone="amber">Wrong script</Badge></>} {r.error_message}</summary>
               <div className="space-y-2 px-4 pb-4 text-xs">
                 <div className="font-semibold">Processed result</div>
                 <pre className="max-h-72 overflow-auto rounded bg-slate-50 p-3">{JSON.stringify(r.processed_result, null, 2)}</pre>

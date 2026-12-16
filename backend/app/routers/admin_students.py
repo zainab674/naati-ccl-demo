@@ -170,7 +170,25 @@ def attempt_detail(attempt_id: uuid.UUID, cu: CurrentUser = Depends(require_staf
     data["student"] = {"id": str(owner.id), "name": owner.full_name, "email": owner.email,
                        "subscription_status": owner.subscription_status.value, "flagged": owner.flagged}
     data["integrity_events"] = [e for da in ref.dialogue_attempts for e in (da.integrity_events or [])]
+    data["script_warnings"] = _script_warnings(db, [sa.id for da in ref.dialogue_attempts for sa in da.segment_attempts])
     return data
+
+
+def _script_warnings(db: Session, sa_ids: list[uuid.UUID]) -> dict[str, str]:
+    """Segments whose latest transcript is still in the wrong writing system after the retry (e.g. Punjabi heard as
+    Hindi): segment attempt id -> the script it came out in. The score of such a segment should be checked by ear."""
+    if not sa_ids:
+        return {}
+    latest: dict[uuid.UUID, AIScoringRun] = {}
+    for r in db.scalars(select(AIScoringRun).where(AIScoringRun.segment_attempt_id.in_(sa_ids),
+                                                   AIScoringRun.kind == "stt").order_by(AIScoringRun.created_at)):
+        latest[r.segment_attempt_id] = r
+    out = {}
+    for sa_id, r in latest.items():
+        check = (r.processed_result or {}).get("script_check") or {}
+        if check.get("script_mismatch"):
+            out[str(sa_id)] = str(check.get("first_try_script") or "another script")
+    return out
 
 
 @router.get("/segment-attempts/{sa_id}/runs")

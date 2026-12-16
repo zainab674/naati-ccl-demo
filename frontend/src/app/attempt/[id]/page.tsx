@@ -599,7 +599,7 @@ export default function Player() {
       {/* Hidden, control-less audio element: no seek bar, no download menu. */}
       <audio ref={audioRef} onEnded={onEnded} controls={false} controlsList="nodownload noplaybackrate" className="hidden"
         onTimeUpdate={(e) => { if (!afterIntro.current) setProgress(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0); }} />
-      <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan} crumb={st.title} pageNo={idx + 1} pageCount={pages.length}
+      <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan && phase === "idle"} crumb={st.title} pageNo={idx + 1} pageCount={pages.length}
         timer={timer} title={title} onHelp={() => setHelp(true)} cells={cells}
         onPrev={idx > 0 ? () => goTo(idx - 1) : undefined} prevDisabled={locked}
         onNext={page.kind !== "summary" ? next : undefined} nextDisabled={nextDisabled}

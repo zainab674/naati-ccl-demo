@@ -17,7 +17,7 @@ from ..models import Lesson, LessonLink
 from ..settings import get_settings
 from .media_ingest import DownloadError, download
 from .resources import FILE_TYPES, ResourceError, check_file
-from .storage import get_storage
+from .storage import delete_after_commit, get_storage
 
 log = logging.getLogger(__name__)
 
@@ -55,9 +55,9 @@ def add_url(lesson: Lesson, url: str, label: str = "") -> LessonLink:
 
 
 def delete_file(link: LessonLink) -> None:
-    """Removes the stored file (if any) from storage. The caller deletes the row."""
+    """Removes the stored file (if any) from storage once the caller's deletion of the row is committed."""
     if link.file_key:
-        get_storage().delete_prefix(link.file_key.rsplit("/", 1)[0])
+        delete_after_commit(link, link.file_key.rsplit("/", 1)[0], prefix=True)
 
 
 def move(lesson: Lesson, link: LessonLink, direction: str) -> None:

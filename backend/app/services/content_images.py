@@ -5,7 +5,7 @@ import uuid
 from fastapi.responses import Response
 
 from ..settings import get_settings
-from .storage import get_storage
+from .storage import delete_after_commit, get_storage
 
 TYPES = {"image/png": ("png", b"\x89PNG"), "image/jpeg": ("jpg", b"\xff\xd8"), "image/webp": ("webp", b"RIFF")}
 
@@ -29,12 +29,12 @@ def store(obj, folder: str, data: bytes, field: str = "image_key") -> None:
     setattr(obj, field, key)
     storage.put(key, data, match)
     if old:
-        storage.delete(old)
+        delete_after_commit(obj, old)
 
 
 def remove(obj, field: str = "image_key") -> None:
     if getattr(obj, field):
-        get_storage().delete(getattr(obj, field))
+        delete_after_commit(obj, getattr(obj, field))
     setattr(obj, field, "")
 
 
