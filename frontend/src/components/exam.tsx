@@ -8,7 +8,7 @@
  * and High contrast. Our own logo and name only; nothing here uses NAATI's name or logo.
  */
 import { ArrowDown, ArrowLeft, ArrowRight, CameraOff, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Flag, Info, Keyboard, LogOut,
-  Play, SlidersHorizontal, Square, Timer, VideoOff, Volume2, X } from "lucide-react";
+  Play, SlidersHorizontal, Sparkles, Square, Timer, VideoOff, Volume2, X } from "lucide-react";
 import Link from "next/link";
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -20,15 +20,16 @@ import { cx } from "./ui";
 
 export type ViewMode = "default" | "dark" | "contrast";
 const MODES: Record<ViewMode, Record<string, string>> = {
+  // Our brand red (globals.css --color-brand-*) in place of the online test's teal and green (client, 2026-12-16).
   default: {
-    bg: "#ffffff", text: "#282c2e", head: "#ffffff", line: "#008d7f", accent: "#008d7f", "on-accent": "#ffffff", heading: "#1abc9c",
-    border: "#e3e4e4", panel: "#f2f2f2", track: "#ececec", strip: "#86b5af", todo: "#eceeee", muted: "#535658", outline: "#3c3d3f",
-    off: "#d4d5d5", wave: "#9a9c9d", hover: "#f6f7f7", finish: "#c8102e",
+    bg: "#ffffff", text: "#282c2e", head: "#ffffff", line: "var(--color-brand-600)", accent: "var(--color-brand-600)", "on-accent": "#ffffff",
+    heading: "var(--color-brand-600)", border: "#e3e4e4", panel: "#f2f2f2", track: "#ececec", strip: "var(--color-brand-300)", todo: "#eceeee",
+    muted: "#535658", outline: "#3c3d3f", off: "#d4d5d5", wave: "#9a9c9d", hover: "#f6f7f7", finish: "var(--color-brand-800)",
   },
   dark: {
-    bg: "#282c2e", text: "#eeeeef", head: "#35393b", line: "#809f2e", accent: "#809f2e", "on-accent": "#ffffff", heading: "#1abc9c",
-    border: "#43484a", panel: "#35393b", track: "#3a3e40", strip: "#809f2e", todo: "#43484a", muted: "#b9bbbc", outline: "#eeeeef",
-    off: "#5b6062", wave: "#8c9091", hover: "#33373a", finish: "#e0414f",
+    bg: "#282c2e", text: "#eeeeef", head: "#35393b", line: "var(--color-brand-500)", accent: "var(--color-brand-500)", "on-accent": "#ffffff",
+    heading: "var(--color-brand-400)", border: "#43484a", panel: "#35393b", track: "#3a3e40", strip: "var(--color-brand-700)", todo: "#43484a",
+    muted: "#b9bbbc", outline: "#eeeeef", off: "#5b6062", wave: "#8c9091", hover: "#33373a", finish: "var(--color-brand-400)",
   },
   contrast: {
     bg: "#000000", text: "#ffffff", head: "#000000", line: "#ffffff", accent: "#ffff00", "on-accent": "#000000", heading: "#ffff00",
@@ -71,8 +72,8 @@ function examColor(el: Element | null, name: string, fallback: string) {
 
 export type FooterCell = { state: "done" | "current" | "todo" };
 
-export function ExamFrame({ user, crumb, pageNo, pageCount, timer, title, onHelp, cells, onPrev, onNext, prevDisabled, nextDisabled, finish, overlay, children }: {
-  user: { name: string; email: string } | null; crumb: string; pageNo: number; pageCount: number; timer: ReactNode;
+export function ExamFrame({ user, upgrade, crumb, pageNo, pageCount, timer, title, onHelp, cells, onPrev, onNext, prevDisabled, nextDisabled, finish, overlay, children }: {
+  user: { name: string; email: string } | null; upgrade?: boolean; crumb: string; pageNo: number; pageCount: number; timer: ReactNode;
   title: string; onHelp: () => void; cells: FooterCell[]; onPrev?: () => void; onNext?: () => void; prevDisabled?: boolean;
   nextDisabled?: boolean; finish?: { onClick: () => void; disabled?: boolean }; overlay?: ReactNode; children: ReactNode;
 }) {
@@ -102,6 +103,10 @@ export function ExamFrame({ user, crumb, pageNo, pageCount, timer, title, onHelp
         <Logo compact light={mode !== "default"} />
         {user && (
           <div className="relative flex items-center gap-3">
+            {upgrade && (
+              <Link href="/pricing" target="_blank" className="mr-2 hidden items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold sm:inline-flex"
+                style={{ background: v("accent"), color: v("on-accent") }}><Sparkles className="size-3.5" /> Upgrade</Link>
+            )}
             <div className="text-right leading-tight">
               <div className="text-[15px] font-semibold">{user.name}<span className="hidden md:inline"> ({user.email})</span></div>
               <div className="text-[12px]" style={{ color: v("muted") }}><BrandName /></div>
@@ -426,7 +431,7 @@ export function MicWave({ samplesRef, capacity, recording, tick }: {
     const g = c.getContext("2d")!;
     g.clearRect(0, 0, w, h);
     const s = samplesRef.current ?? [];
-    g.strokeStyle = recording ? examColor(c, "accent", "#008d7f") : examColor(c, "wave", "#9a9c9d");
+    g.strokeStyle = recording ? examColor(c, "accent", "#d6303c") : examColor(c, "wave", "#9a9c9d");
     g.lineWidth = devicePixelRatio * 1.5;
     g.beginPath();
     const step = w / capacity;

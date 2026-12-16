@@ -104,6 +104,9 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
     router.replace("/login");
   };
 
+  // Students on the free tier (no paid plan) see Upgrade buttons, which open the plans page.
+  const needsUpgrade = !!user && user.role === "student" && !user.has_active_plan;
+
   const renderSidebar = (small: boolean, desktop: boolean) => (
     <nav className={cx("flex h-full flex-col bg-sidebar py-5", small ? "px-2" : "px-3")}>
       <div className={cx("flex items-center gap-2 pb-6", small ? "flex-col px-0" : "px-2")}>
@@ -153,6 +156,13 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
         })}
       </div>
       <div className="space-y-0.5 border-t border-white/10 pt-3">
+        {needsUpgrade && (
+          <Link href="/pricing" onClick={() => setOpen(false)} title={small ? "Upgrade" : undefined} aria-label={small ? "Upgrade" : undefined}
+            className={cx("mb-2 flex items-center gap-2 rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white hover:bg-brand-700",
+              small ? "justify-center" : "justify-center px-3")}>
+            <Sparkles className="size-4 shrink-0" />{!small && " Upgrade"}
+          </Link>
+        )}
         <Link href="/account" onClick={() => setOpen(false)} title={small ? "Account and Billing" : undefined} aria-label={small ? "Account and Billing" : undefined}
           className={cx("flex items-center gap-3 rounded-lg py-2 text-sm transition-colors", small ? "justify-center" : "px-3",
             isActive("/account") ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
@@ -185,6 +195,10 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
               {open ? <X className="size-5" /> : <Menu className="size-5" />}
             </button>
             <div className="lg:hidden"><Logo /></div>
+            {needsUpgrade && (
+              <Link href="/pricing" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 lg:hidden">
+                <Sparkles className="size-4" /> Upgrade</Link>
+            )}
             {isStaff(user) && (
               <Link href={admin ? "/dashboard" : "/admin"}
                 className="ml-auto inline-flex h-9 items-center gap-2 rounded-lg bg-white px-3 text-sm font-medium text-ink shadow-sm ring-1 ring-slate-200 hover:bg-slate-50">

@@ -30,9 +30,9 @@ export default function SegmentResultCard({ seg, recordingUrl, defaultOpen, acti
   return (
     <Card className="overflow-hidden">
       <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-3 px-5 py-3 text-left">
-        <span className="w-8 font-semibold tabular-nums text-slate-400">{seg.number}</span>
+        <span className="shrink-0 font-semibold">Segment {seg.number}</span>
         <Badge>{seg.direction}</Badge>
-        <span dir="auto" className="flex-1 truncate text-sm text-slate-600">{seg.skipped ? "Not answered" : seg.transcript || "(no speech recognised)"}</span>
+        <span className="flex-1 truncate text-sm text-slate-500">{seg.skipped ? "Not answered" : ""}</span>
         {seg.needs_review && !seg.reviewed && <Badge tone="amber">Under review</Badge>}
         {seg.reviewed && <Badge tone="violet">Reviewed by a teacher</Badge>}
         <span className="text-xs text-slate-500">{errors} issue{errors === 1 ? "" : "s"}</span>

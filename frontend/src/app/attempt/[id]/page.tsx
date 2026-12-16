@@ -48,7 +48,7 @@ type Page = { kind: "info1" } | { kind: "info2" } | { kind: "segment"; d: number
 type Phase = "idle" | "loading" | "playing" | "recording" | "uploading";
 
 const SAMPLE_MS = 50; // one mic-level sample every 50 ms for the live trace
-const TEAL = "#008d7f";
+const BRAND = "var(--color-brand-600)";
 // Example segment on the equipment check: spoken sentence + chime (built by backend/scripts/make_example_segment.py).
 const EXAMPLE_AUDIO = "/exam/example-segment.mp3";
 const EXAMPLE_WAVEFORM = "/exam/example-waveform.png";
@@ -523,11 +523,11 @@ export default function Player() {
       <div className="exam flex min-h-screen items-center justify-center bg-[#f6f7f7] p-4" style={{ color: "#282c2e" }}>
         <JobTicker />
         <Card className="max-w-lg p-10 text-center">
-          <CheckCircle2 className="mx-auto size-10" style={{ color: TEAL }} />
+          <CheckCircle2 className="mx-auto size-10" style={{ color: BRAND }} />
           <h1 className="mt-4 text-xl font-semibold">Submitted</h1>
           <p className="mt-2 text-sm text-slate-600">We are transcribing and scoring your answers. This usually takes a few minutes; we will email you when your results are ready.</p>
           <div className="mt-6 flex justify-center gap-3">
-            <Link href={`/results/${id}`} className="inline-flex h-10 items-center rounded-[20px] px-6 text-[13px] font-semibold text-white" style={{ background: TEAL }}>View results</Link>
+            <Link href={`/results/${id}`} className="inline-flex h-10 items-center rounded-[20px] px-6 text-[13px] font-semibold text-white" style={{ background: BRAND }}>View results</Link>
             <Link href="/dashboard" className="inline-flex h-10 items-center rounded-[20px] px-6 text-[13px] font-semibold text-slate-600 hover:bg-slate-100">Dashboard</Link>
           </div>
         </Card>
@@ -546,7 +546,10 @@ export default function Player() {
   const timer = clock === null ? "--:--:--" : hhmmss(limit > 0 ? limit - clock : clock);
 
   const cells: FooterCell[] = pages.map((_, i) => ({ state: i === idx ? "current" : i < idx || visited.has(i) ? "done" : "todo" }));
-  const title = page.kind === "info1" || page.kind === "summary" ? `Information page ${idx + 1}` : `Segment ${idx + 1}`;
+  // Page headings as the client asked (2026-12-16): Information 1, Information 2, Segment 1..n, End of Dialogue.
+  const pageLabel = (p: Page, i: number) => p.kind === "info1" ? "Information 1" : p.kind === "info2" ? "Information 2"
+    : p.kind === "summary" ? (st.kind === "mock" ? "End of Test" : "End of Dialogue") : `Segment ${i - 1}`;
+  const title = pageLabel(page, idx);
   const repeatRule = maxRepeats === 0 ? "Segments cannot be repeated in this test."
     : `You are permitted ${maxRepeats === 1 ? "one segment repeat" : `${maxRepeats} segment repeats`} per dialogue without penalty.`;
   // From the example segment, go to the first unanswered segment (the start, or where a resumed test left off).
@@ -567,7 +570,7 @@ export default function Player() {
       {/* Hidden, control-less audio element: no seek bar, no download menu. */}
       <audio ref={audioRef} onEnded={onEnded} controls={false} controlsList="nodownload noplaybackrate" className="hidden"
         onTimeUpdate={(e) => setProgress(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0)} />
-      <ExamFrame user={me ? { name: me.name, email: me.email } : null} crumb={st.title} pageNo={idx + 1} pageCount={pages.length}
+      <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan} crumb={st.title} pageNo={idx + 1} pageCount={pages.length}
         timer={timer} title={title} onHelp={() => setHelp(true)} cells={cells}
         onPrev={idx > 0 ? () => goTo(idx - 1) : undefined} prevDisabled={locked}
         onNext={page.kind !== "summary" ? next : undefined} nextDisabled={nextDisabled}
@@ -596,7 +599,7 @@ export default function Player() {
             <button key={i} onClick={() => { setEndAsk(false); goTo(i); }}
               className="flex w-full items-center gap-3 border-b border-[var(--x-border)] px-9 py-3 text-left text-[13px] hover:bg-[var(--x-hover)]">
               <RowIcon info={p.kind === "info1"} />
-              <span className="flex-1">{p.kind === "info1" ? "Information page 1" : `Segment ${i + 1}`}</span>
+              <span className="flex-1">{pageLabel(p, i)}</span>
               <span className={rowStatus(p, i) === "Answered" ? "font-semibold" : ""} style={{ color: rowStatus(p, i) === "Answered" ? XC.accent : XC.muted }}>{rowStatus(p, i)}</span>
             </button>
           ))}
