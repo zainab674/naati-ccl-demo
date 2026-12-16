@@ -23,6 +23,7 @@ const money = (cents: number, currency: string) =>
   new Intl.NumberFormat("en-AU", { style: "currency", currency: currency.toUpperCase() }).format(cents / 100);
 const monthName = (m: string) =>
   new Date(`${m}-01T00:00:00`).toLocaleDateString("en-AU", { month: "long", year: "numeric" });
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const sumText = (totals: Total[]) => (totals.length ? totals.map((t) => money(t.total, t.currency)).join(" + ") : money(0, "aud"));
 
 /** Admin > Payments: every payment Stripe confirmed, with totals by month and by plan, and a CSV export. */
@@ -60,12 +61,12 @@ export default function PaymentsPage() {
         <Card className="p-5">
           <div className="text-sm text-slate-500">This month ({monthName(data.this_month)})</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">{sumText(data.this_month_totals)}</div>
-          <div className="text-xs text-slate-500">{data.this_month_totals.reduce((n, t) => n + t.count, 0)} payments</div>
+          <div className="text-xs text-slate-500">{plural(data.this_month_totals.reduce((n, t) => n + t.count, 0), "payment")}</div>
         </Card>
         <Card className="p-5">
           <div className="text-sm text-slate-500">{month ? monthName(month) : "All time"}{(plan || search) && ", filtered"}</div>
           <div className="mt-1 text-2xl font-semibold tabular-nums">{sumText(data.totals)}</div>
-          <div className="text-xs text-slate-500">{data.count} payments</div>
+          <div className="text-xs text-slate-500">{plural(data.count, "payment")}</div>
         </Card>
         <Card className="p-5">
           <div className="text-sm text-slate-500">Average payment</div>
@@ -122,24 +123,24 @@ export default function PaymentsPage() {
             <input className={cx(inputClass, "mt-0 pl-9")} placeholder="Student name or email, then Enter" value={q}
               onChange={(e) => { setQ(e.target.value); if (!e.target.value) setSearch(""); }} aria-label="Search by student" />
           </form>
-          <select className={cx(inputClass, "mt-0 w-auto")} value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Plan">
+          <select className={cx(inputClass, "mt-0 sm:w-48")} value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Plan">
             <option value="">All plans</option>
             {data.plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             <option value="none">No plan recorded</option>
           </select>
-          <input type="month" className={cx(inputClass, "mt-0 w-auto")} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />
+          <input type="month" className={cx(inputClass, "mt-0 sm:w-44")} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month" />
           {filtered && <button className="text-sm text-brand-600 hover:underline" onClick={() => { setMonth(""); setPlan(""); setQ(""); setSearch(""); }}>Clear filters</button>}
         </div>
         {data.items.length === 0 ? <p className="text-sm text-slate-500">No payments{filtered ? " match these filters" : " yet"}.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-500">
-                <th className="py-2">Date</th><th>Student</th><th>Plan</th><th className="text-right">Amount</th><th className="pl-3">Status</th><th />
+                <th className="py-2">Date ({data.timezone.split("/").pop()?.replace("_", " ")} time)</th><th>Student</th><th>Plan</th><th className="text-right">Amount</th><th className="pl-3">Status</th><th />
               </tr></thead>
               <tbody>
                 {data.items.map((p) => (
                   <tr key={p.id} className="border-t border-slate-100">
-                    <td className="whitespace-nowrap py-2">{new Date(p.created_at).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" })}</td>
+                    <td className="whitespace-nowrap py-2">{new Date(p.created_at).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short", timeZone: data.timezone })}</td>
                     <td><Link href={`/admin/students/${p.student.id}`} className="text-brand-600 hover:underline">{p.student.name}</Link>
                       <div className="text-xs text-slate-500">{p.student.email}</div></td>
                     <td>{p.plan?.name ?? <span className="text-slate-400">No plan recorded</span>}</td>
