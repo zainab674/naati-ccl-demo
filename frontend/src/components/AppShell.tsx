@@ -180,7 +180,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   return (
     <UserCtx.Provider value={{ user, refresh: load }}>
       <JobTicker />
-      <div className="flex min-h-screen">
+      <div className="app-ui flex min-h-screen">
         <aside className={cx("fixed inset-y-0 left-0 z-20 hidden transition-[width] duration-200 lg:block", rail ? "w-16" : "w-60")}>{renderSidebar(rail, true)}</aside>
         {open && (
           <div className="fixed inset-0 z-40 lg:hidden">

@@ -52,15 +52,15 @@ function QuickActions({ d }: { d: Dashboard }) {
       label: "Start Mock Test", href: "/mock-tests?mode=full" },
   ];
   const days = d.user.days_to_exam;
+  // Laid out like edubenchmark.com/oet/dashboard: centred blue heading, navy cards with a white line icon and a green
+  // label strip, 12px corners. The whole card is the link.
   return (
-    <Card className="mb-6 p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">What would you like to do today?</h1>
-          <p className="mt-1 text-sm text-slate-600">Choose a learning activity to build your interpreting skills and track your progress.</p>
-        </div>
+    <section className="mb-8">
+      <div className="text-center">
+        <h1 className="text-2xl font-bold sm:text-[1.75rem]">What would you like to do today?</h1>
+        <p className="mt-1 text-sm text-slate-600">Choose a learning activity to build your interpreting skills and track your progress.</p>
         {days !== null && days >= 0 && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-700">
+          <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-700">
             <CalendarDays className="size-4" /> {days} days to your test
           </span>
         )}
@@ -69,19 +69,21 @@ function QuickActions({ d }: { d: Dashboard }) {
         {cards.map((c) => {
           const Icon = c.icon;
           return (
-            <article key={c.title} className="flex min-h-72 flex-col items-center justify-center rounded-2xl bg-brand-600 px-6 py-9 text-center text-white shadow-md">
-              <Icon className="size-16" strokeWidth={1.5} aria-hidden />
-              <h2 className="mt-4 text-2xl font-bold">{c.title}</h2>
-              <p className="mt-2 max-w-72 text-[15px] leading-relaxed text-white/90">{c.text}</p>
-              <Link href={c.href}
-                className="mt-6 inline-flex items-center gap-3 rounded-xl bg-white px-7 py-3 text-[15px] font-bold text-ink shadow-sm transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                {c.label} <ArrowRight className="size-4" aria-hidden />
-              </Link>
-            </article>
+            <Link key={c.title} href={c.href} aria-label={`${c.title}: ${c.label}`}
+              className="group flex flex-col overflow-hidden rounded-[12px] bg-oet-navy text-center text-white shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+              <div className="flex flex-1 flex-col items-center justify-center px-6 pb-6 pt-8">
+                <Icon className="size-16" strokeWidth={1.25} aria-hidden />
+                <p className="mt-4 max-w-72 text-sm leading-relaxed text-white/85">{c.text}</p>
+              </div>
+              <div className="flex min-h-16 items-center justify-center gap-2 bg-brand-600 px-4 py-3 group-hover:bg-brand-700">
+                <h2 className="text-base font-bold leading-tight lg:text-lg">{c.title}</h2>
+                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </div>
+            </Link>
           );
         })}
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -126,11 +128,11 @@ function Average({ title, value, max }: { title: string; value: number | null; m
 function PerformanceSummary({ d }: { d: Dashboard }) {
   const p = d.performance;
   return (
-    <section className="rounded-xl bg-brand-50 p-5 ring-1 ring-brand-100 sm:p-6">
+    <section className="rounded-[14px] border-2 border-oet-panel-line bg-oet-panel p-5 sm:p-6">
       {!d.scores_validated && d.scores_shown && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Staff view: students of this language do not see these scores until scoring is validated.</p>
       )}
-      <h2 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Performance Summary</h2>
+      <h2 className="text-xl font-bold text-[#111] sm:text-2xl">Performance Summary</h2>
       <p className="mt-1 text-sm text-slate-600">Your overall results and performance by category. Complete a practice dialogue or mock test to see your scores.
         Estimated scores, not official NAATI results.</p>
       {!d.scores_shown && (
@@ -139,7 +141,7 @@ function PerformanceSummary({ d }: { d: Dashboard }) {
           against certified examiners.</p>
       )}
 
-      <div className="mt-5 grid gap-5 rounded-2xl bg-white/50 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+      <div className="mt-5 grid gap-5 rounded-[12px] bg-white p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         <div className="grid gap-4 sm:grid-cols-[1.15fr_1fr]">
           <div className="flex min-h-56 flex-col items-center justify-center gap-4 rounded-xl bg-brand-100/60 p-5 text-center">
             <strong className="text-lg text-ink">Total Average</strong>
@@ -222,10 +224,10 @@ function RecentAttempts({ d }: { d: Dashboard }) {
   const rows = d.scores_shown ? d.recent.filter((a) => a.outcome === tab || (tab === "other" && !a.outcome)) : d.recent;
   const tabClass = (on: boolean) => cx("border-b-[3px] px-1 py-3 text-sm font-bold", on ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500");
   return (
-    <Card className="mt-6 p-6">
+    <section className="mt-6 rounded-[14px] border-2 border-oet-panel-line bg-white p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold">Recent Attempts</h2>
+          <h2 className="text-xl font-bold text-[#111]">Recent Attempts</h2>
           <p className="text-sm text-slate-500">Review your completed dialogues and mock tests.</p>
         </div>
         <Link href="/attempts" className="shrink-0 text-sm text-brand-600 hover:underline">All attempts</Link>
@@ -238,6 +240,6 @@ function RecentAttempts({ d }: { d: Dashboard }) {
       )}
       {rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">{d.recent.length ? "No attempts here yet." : "Your finished attempts will appear here."}</p>
         : <div className="-mx-6 mt-1 divide-y divide-slate-100">{rows.map((a) => <AttemptRow key={a.id} a={a} />)}</div>}
-    </Card>
+    </section>
   );
 }

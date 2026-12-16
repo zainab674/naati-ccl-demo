@@ -431,7 +431,7 @@ export function MicWave({ samplesRef, capacity, recording, tick }: {
     const g = c.getContext("2d")!;
     g.clearRect(0, 0, w, h);
     const s = samplesRef.current ?? [];
-    g.strokeStyle = recording ? examColor(c, "accent", "#d6303c") : examColor(c, "wave", "#9a9c9d");
+    g.strokeStyle = recording ? examColor(c, "accent", "#17805f") : examColor(c, "wave", "#9a9c9d");
     g.lineWidth = devicePixelRatio * 1.5;
     g.beginPath();
     const step = w / capacity;

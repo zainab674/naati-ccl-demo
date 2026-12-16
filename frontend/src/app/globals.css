@@ -5,23 +5,33 @@
   --font-sans: var(--font-open-sans), Arial, Helvetica, sans-serif;
   --font-serif: var(--font-open-sans), Arial, Helvetica, sans-serif;
   --font-display: var(--font-open-sans), Arial, Helvetica, sans-serif;
+  /* The signed-in platform, like edubenchmark.com/oet/dashboard: Montserrat headings on the system font. */
+  --font-heading: var(--font-montserrat), "Montserrat", system-ui, sans-serif;
+  --font-app: system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Helvetica Neue", sans-serif;
 }
 
 @theme {
-  --color-brand-50: #fcf1f1;
-  --color-brand-100: #f9e0e2;
-  --color-brand-200: #f3c1c4;
-  --color-brand-300: #ea989e;
-  --color-brand-400: #e16a73;
-  --color-brand-500: #db4953;
-  --color-brand-600: #d6303c;
-  --color-brand-700: #b62933;
-  --color-brand-800: #96222a;
-  --color-brand-900: #7c1c23;
-  --color-brand-950: #511217;
-  --color-ink: #212121;
-  /* App sidebar: charcoal with the default red, the darkest brand shade with any other colour (lib/theme.ts). */
-  --color-sidebar: #212121;
+  /* Benchmark green, after edubenchmark.com/oet/dashboard: #20ad87 is the OET card strip (500); 600, used behind
+     white text, is the darkest shade that keeps a 4.5:1 contrast. Admins can pick another colour in Settings > Theme. */
+  --color-brand-50: #edf8f4;
+  --color-brand-100: #d3efe5;
+  --color-brand-200: #a8dfcc;
+  --color-brand-300: #6fcaae;
+  --color-brand-400: #3dba95;
+  --color-brand-500: #20ad87;
+  --color-brand-600: #17805f;
+  --color-brand-700: #136b4f;
+  --color-brand-800: #105741;
+  --color-brand-900: #0d4736;
+  --color-brand-950: #072a20;
+  --color-ink: #1f2933;
+  /* App sidebar: OET navy with the default green, the darkest brand shade with any other colour (lib/theme.ts). */
+  --color-sidebar: #0c3a5e;
+  /* OET dashboard: navy action cards, blue page headings, grey panels. */
+  --color-oet-navy: #003471;
+  --color-oet-heading: #305690;
+  --color-oet-panel: #eeeeee;
+  --color-oet-panel-line: #b6b6b6;
   /* Course sales pages, after edubenchmark.com/course/oet: navy title bar and text, deep-green sub-nav,
      mint plan columns with green sign-up buttons, light-blue FAQ rows, navy footer. */
   --color-navy: #0c3a5e;
@@ -49,6 +59,11 @@ body {
   background: var(--background);
   color: var(--color-ink);
 }
+
+/* Signed-in platform (AppShell): system font, Montserrat headings, OET grey background. */
+.app-ui { font-family: var(--font-app); background: #f5f6f7; }
+.app-ui :where(h1, h2, h3) { font-family: var(--font-heading); }
+.app-ui :where(h1) { color: var(--color-oet-heading); }
 
 
 @keyframes bar {
