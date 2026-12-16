@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BookOpen, ChevronDown, ClipboardCheck, Eye, Flag, GraduationCap, LayoutDashboard, Library, LogOut, Megaphone, Menu, Settings, Shield, Sparkles, Target, Upload, UserCog, Users, UsersRound, X,
+  BookOpen, ChevronDown, ClipboardCheck, Eye, Flag, GraduationCap, LayoutDashboard, Library, LogOut, Megaphone, Menu, PanelLeftClose, PanelLeftOpen, Settings, Shield, Sparkles, Target, Upload, UserCog, Users, UsersRound, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -49,6 +49,8 @@ const ADMIN_NAV: NavItem[] = [
 ];
 
 // Pages under /admin a teacher may open (the API enforces the same split).
+const RAIL_KEY = "app-sidebar-collapsed";
+
 const TEACHER_PATHS = ["/admin", "/admin/students", "/admin/review", "/admin/attempts", "/admin/courses"];
 const teacherMayOpen = (path: string) =>
   TEACHER_PATHS.some((p) => path === p || (p !== "/admin" && path.startsWith(p + "/")));
@@ -57,6 +59,14 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   const [user, setUser] = useState<User | null>(null);
   const [open, setOpen] = useState(false);
   const [foldedGroups, setFoldedGroups] = useState<Set<string>>(new Set());
+  // Desktop: the sidebar folds to a rail of icons (remembered on this device). Phones keep the slide-in menu.
+  const [rail, setRail] = useState(() => {
+    try { return typeof window !== "undefined" && localStorage.getItem(RAIL_KEY) === "1"; } catch { return false; }
+  });
+  const toggleRail = () => setRail((r) => {
+    try { localStorage.setItem(RAIL_KEY, r ? "0" : "1"); } catch { /* storage unavailable */ }
+    return !r;
+  });
   const pathname = usePathname();
   const router = useRouter();
 
@@ -76,14 +86,15 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
     if (n.has(label)) n.delete(label); else n.add(label);
     return n;
   });
-  const navLink = (item: NavItem, sub = false) => {
+  const navLink = (item: NavItem, sub = false, small = false) => {
     const Icon = item.icon;
     return (
       <Link key={item.href} href={item.href} onClick={() => setOpen(false)} aria-current={isActive(item.href) ? "page" : undefined}
-        className={cx("flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors", sub && "pl-9",
+        title={small ? item.label : undefined} aria-label={small ? item.label : undefined}
+        className={cx("flex items-center gap-3 rounded-lg py-2 text-sm transition-colors", small ? "justify-center px-0" : sub ? "pl-9 pr-3" : "px-3",
           isActive(item.href) ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
         <Icon className="size-4 shrink-0" />
-        <span className="flex-1">{item.label}</span>
+        {!small && <span className="flex-1">{item.label}</span>}
       </Link>
     );
   };
@@ -93,12 +104,27 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
     router.replace("/login");
   };
 
-  const sidebar = (
-    <nav className="flex h-full flex-col bg-sidebar px-3 py-5">
-      <div className="px-2 pb-6"><Link href="/"><Logo light /></Link></div>
+  const renderSidebar = (small: boolean, desktop: boolean) => (
+    <nav className={cx("flex h-full flex-col bg-sidebar py-5", small ? "px-2" : "px-3")}>
+      <div className={cx("flex items-center gap-2 pb-6", small ? "flex-col px-0" : "px-2")}>
+        {!small && <Link href="/" className="min-w-0 flex-1"><Logo light /></Link>}
+        {desktop && (
+          <button onClick={toggleRail} title={small ? "Expand menu" : "Collapse menu"} aria-label={small ? "Expand menu" : "Collapse menu"}
+            aria-expanded={!small} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
+            {small ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          </button>
+        )}
+      </div>
       <div className="flex-1 space-y-0.5">
         {nav.map((item) => {
-          if ("href" in item) return navLink(item);
+          if ("href" in item) return navLink(item, false, small);
+          if (small) {  // rail: the group's pages as icons, without the group heading or "Soon" items
+            return (
+              <div key={item.label} className="space-y-0.5 border-t border-white/10 pt-1.5 mt-1.5">
+                {item.items.map((sub) => ("href" in sub ? navLink(sub, true, true) : null))}
+              </div>
+            );
+          }
           const GroupIcon = item.icon;
           const folded = foldedGroups.has(item.label);
           return (
@@ -127,12 +153,14 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
         })}
       </div>
       <div className="space-y-0.5 border-t border-white/10 pt-3">
-        <Link href="/account" onClick={() => setOpen(false)} className={cx("flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
-          isActive("/account") ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
-          <Settings className="size-4 shrink-0" /> Account and Billing
+        <Link href="/account" onClick={() => setOpen(false)} title={small ? "Account and Billing" : undefined} aria-label={small ? "Account and Billing" : undefined}
+          className={cx("flex items-center gap-3 rounded-lg py-2 text-sm transition-colors", small ? "justify-center" : "px-3",
+            isActive("/account") ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
+          <Settings className="size-4 shrink-0" />{!small && " Account and Billing"}
         </Link>
-        <button onClick={logout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-300 hover:bg-white/5 hover:text-white">
-          <LogOut className="size-4 shrink-0" /> Sign Out
+        <button onClick={logout} title={small ? "Sign Out" : undefined} aria-label={small ? "Sign Out" : undefined}
+          className={cx("flex w-full items-center gap-3 rounded-lg py-2 text-left text-sm text-slate-300 hover:bg-white/5 hover:text-white", small ? "justify-center" : "px-3")}>
+          <LogOut className="size-4 shrink-0" />{!small && " Sign Out"}
         </button>
       </div>
     </nav>
@@ -142,14 +170,14 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
     <UserCtx.Provider value={{ user, refresh: load }}>
       <JobTicker />
       <div className="flex min-h-screen">
-        <aside className="fixed inset-y-0 left-0 hidden w-60 lg:block">{sidebar}</aside>
+        <aside className={cx("fixed inset-y-0 left-0 z-20 hidden transition-[width] duration-200 lg:block", rail ? "w-16" : "w-60")}>{renderSidebar(rail, true)}</aside>
         {open && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-slate-900/50" onClick={() => setOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 w-64">{sidebar}</aside>
+            <aside className="absolute inset-y-0 left-0 w-64">{renderSidebar(false, false)}</aside>
           </div>
         )}
-        <div className="min-w-0 flex-1 lg:pl-60">
+        <div className={cx("min-w-0 flex-1 transition-[padding] duration-200", rail ? "lg:pl-16" : "lg:pl-60")}>
           {/* Top bar: menu on phones; for admins, the switch between the admin area and the student view (top right). */}
           <header className={cx("sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-8",
             !isStaff(user) && "lg:hidden")}>
