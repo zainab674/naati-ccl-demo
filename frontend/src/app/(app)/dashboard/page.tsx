@@ -32,14 +32,9 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      {d.unfinished.length > 0 && (
-        <Card className="mb-6 overflow-hidden ring-amber-200">
-          <div className="bg-amber-50 px-5 py-3 text-sm font-semibold text-amber-900">Continue where you left off</div>
-          <div className="divide-y divide-slate-100">{d.unfinished.map((a) => <AttemptRow key={a.id} a={a} />)}</div>
-        </Card>
-      )}
-
-      {d.scores_shown ? <PerformanceSummary d={d} /> : <PracticeFeedbackOnly />}
+      {/* The score cards and chart always show; empty ones say "No data yet" (client, 2026-12-16). Scores of a language
+          not validated yet are already left out by the API, so those students see the empty view with a note. */}
+      <PerformanceSummary d={d} />
       <RecentAttempts d={d} />
     </>
   );
@@ -70,16 +65,16 @@ function QuickActions({ d }: { d: Dashboard }) {
           </span>
         )}
       </div>
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
+      <div className="mt-6 grid gap-5 md:grid-cols-3">
         {cards.map((c) => {
           const Icon = c.icon;
           return (
-            <article key={c.title} className="flex flex-col items-center rounded-2xl bg-brand-600 px-5 py-6 text-center text-white shadow-sm">
-              <Icon className="size-14" strokeWidth={1.6} aria-hidden />
-              <h2 className="mt-3 text-xl font-bold">{c.title}</h2>
-              <p className="mt-2 max-w-64 text-sm leading-relaxed text-white/90">{c.text}</p>
+            <article key={c.title} className="flex min-h-72 flex-col items-center justify-center rounded-2xl bg-brand-600 px-6 py-9 text-center text-white shadow-md">
+              <Icon className="size-16" strokeWidth={1.5} aria-hidden />
+              <h2 className="mt-4 text-2xl font-bold">{c.title}</h2>
+              <p className="mt-2 max-w-72 text-[15px] leading-relaxed text-white/90">{c.text}</p>
               <Link href={c.href}
-                className="mt-5 inline-flex items-center gap-3 rounded-xl bg-white px-6 py-2.5 text-sm font-bold text-ink shadow-sm transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                className="mt-6 inline-flex items-center gap-3 rounded-xl bg-white px-7 py-3 text-[15px] font-bold text-ink shadow-sm transition hover:bg-brand-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
                 {c.label} <ArrowRight className="size-4" aria-hidden />
               </Link>
             </article>
@@ -102,8 +97,18 @@ function Score({ value, max, big }: { value: number | null; max: number; big?: b
   );
 }
 
-function NoData() {
-  return <span className="inline-block rounded-lg bg-white/80 px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-brand-100">No data yet</span>;
+const PRACTISE = { href: "/mock-tests?mode=dialogue", label: "Practise Dialogues" };
+const MOCK = { href: "/mock-tests?mode=full", label: "Take a Mock Test" };
+
+/** Shown in place of a score that does not exist yet, with the activity that produces one. */
+function NoData({ to = PRACTISE }: { to?: { href: string; label: string } }) {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <span className="inline-block rounded-lg bg-white/80 px-3 py-1 text-xs font-medium text-slate-600 ring-1 ring-brand-100">No data yet</span>
+      <Link href={to.href} className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:underline">
+        {to.label} <ArrowRight className="size-3.5" aria-hidden /></Link>
+    </div>
+  );
 }
 
 function Average({ title, value, max }: { title: string; value: number | null; max: number }) {
@@ -122,19 +127,24 @@ function PerformanceSummary({ d }: { d: Dashboard }) {
   const p = d.performance;
   return (
     <section className="rounded-xl bg-brand-50 p-5 ring-1 ring-brand-100 sm:p-6">
-      {!d.scores_validated && (
+      {!d.scores_validated && d.scores_shown && (
         <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Staff view: students of this language do not see these scores until scoring is validated.</p>
       )}
       <h2 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">Performance Summary</h2>
       <p className="mt-1 text-sm text-slate-600">Your overall results and performance by category. Complete a practice dialogue or mock test to see your scores.
         Estimated scores, not official NAATI results.</p>
+      {!d.scores_shown && (
+        <p className="mt-3 rounded-lg bg-white px-3 py-2 text-sm text-slate-600 ring-1 ring-brand-100">You get feedback on every practice attempt: the errors found,
+          why they matter and a suggested version. Estimated scores will appear here once scoring for your language has been checked
+          against certified examiners.</p>
+      )}
 
       <div className="mt-5 grid gap-5 rounded-2xl bg-white/50 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         <div className="grid gap-4 sm:grid-cols-[1.15fr_1fr]">
           <div className="flex min-h-56 flex-col items-center justify-center gap-4 rounded-xl bg-brand-100/60 p-5 text-center">
             <strong className="text-lg text-ink">Total Average</strong>
             <Score value={p.total_average} max={d.mock_max} big />
-            {p.total_average === null ? <NoData /> : (
+            {p.total_average === null ? <NoData to={MOCK} /> : (
               <div className="w-full">
                 <div className="h-2 overflow-hidden rounded-full bg-white"><div className="h-full bg-brand-600" style={{ width: `${(100 * p.total_average) / d.mock_max}%` }} /></div>
                 <div className="mt-2 text-xs text-slate-600">Average of last {p.mocks_counted} mock test{p.mocks_counted === 1 ? "" : "s"}</div>
@@ -192,23 +202,17 @@ function CategoryChart({ p, max }: { p: Performance; max: number }) {
       ))}
       {empty && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="rounded-full bg-white px-4 py-2 text-sm font-medium text-ink shadow-md">No data yet</span>
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-white px-4 py-2 text-sm shadow-md">
+            <span className="font-medium text-ink">No data yet</span>
+            <Link href={PRACTISE.href} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
+              {PRACTISE.label} <ArrowRight className="size-3.5" aria-hidden /></Link>
+          </div>
         </div>
       )}
       <div className="mt-4 flex flex-wrap justify-end gap-5 text-xs text-slate-600">
         {lines.map((l) => <span key={l.label} className="flex items-center gap-1.5"><i className="inline-block h-3.5 border-l-2 border-dashed" style={{ borderColor: l.color }} />{l.label}</span>)}
       </div>
     </div>
-  );
-}
-
-function PracticeFeedbackOnly() {
-  return (
-    <section className="rounded-xl bg-brand-50 p-6 ring-1 ring-brand-100">
-      <h2 className="text-2xl font-extrabold tracking-tight text-ink">Performance Summary</h2>
-      <p className="mt-2 max-w-3xl text-sm text-slate-600">You get feedback on every practice attempt: the errors found, why they matter and a suggested version.
-        Estimated scores will appear here once scoring for your language has been checked against certified examiners.</p>
-    </section>
   );
 }
 
