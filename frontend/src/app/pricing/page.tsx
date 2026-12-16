@@ -5,7 +5,7 @@ import { cx } from "@/components/cx";
 import {
   AskUs, btnSignup, courseColumn, CourseCta, CourseHeading, CourseTitleBar, FaqList, PlanCard, PlanNotes, PublicPage, ReadyBox,
 } from "@/components/public";
-import { type Faq, getContent, getPlans, type HomeContent, type PlanContent } from "@/lib/content";
+import { type Faq, getContent, getPlans, type HomeContent, PLAN_PAGES, planGrid, type PlanContent } from "@/lib/content";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -13,10 +13,11 @@ export const metadata: Metadata = {
 };
 
 export default async function PricingPage({ searchParams }: PageProps<"/pricing">) {
-  const [plans, selfStudy, coaching, faq, home, params] = await Promise.all([
-    getPlans(), getContent<PlanContent>("self-study"), getContent<PlanContent>("coaching"), getContent<Faq>("faq"),
-    getContent<HomeContent>("home"), searchParams,
+  const [plans, faq, home, params, ...pageContent] = await Promise.all([
+    getPlans(), getContent<Faq>("faq"), getContent<HomeContent>("home"), searchParams,
+    ...PLAN_PAGES.map((k) => getContent<PlanContent>(k)),
   ]);
+  const contentFor = (key: string) => pageContent[PLAN_PAGES.indexOf(key)] ?? null;
   const startFree = <Link href="/signup" className={cx(btnSignup, "h-auto py-2 text-sm")}>Start free</Link>;
   return (
     <PublicPage disclaimer={home?.disclaimer}>
@@ -29,7 +30,7 @@ export default async function PricingPage({ searchParams }: PageProps<"/pricing"
           <div className="mb-3 rounded bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">Checkout was cancelled. You have not been charged.</div>
         )}
         <CourseCta
-          heading="Self-Study or Coaching"
+          heading={plans.length ? plans.map((p) => p.name).join(" or ") : "Plans"}
           text="Start with a free account and a free practice dialogue, then upgrade when you're ready."
           note="Scored like the real test: two dialogues, 90 marks"
           cta={<Link href="/signup" className={cx(btnSignup, "h-auto py-2 text-sm")}>Try a free practice dialogue</Link>}
@@ -37,9 +38,8 @@ export default async function PricingPage({ searchParams }: PageProps<"/pricing"
       </div>
 
       <section id="plans" className="scroll-mt-32 px-4 pt-12 sm:px-6">
-        <div className="mx-auto grid max-w-3xl gap-6 pt-3 sm:grid-cols-2">
-          <PlanCard plan={plans.find((p) => p.key === "self-study")} content={selfStudy} highlight />
-          <PlanCard plan={plans.find((p) => p.key === "coaching")} content={coaching} />
+        <div className={cx("mx-auto grid gap-6 pt-3", plans.length >= 3 ? "max-w-5xl" : "max-w-3xl", planGrid(plans.length))}>
+          {plans.map((p) => <PlanCard key={p.key} plan={p} content={contentFor(p.key)} />)}
         </div>
         <PlanNotes />
       </section>

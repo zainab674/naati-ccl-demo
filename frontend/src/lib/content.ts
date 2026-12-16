@@ -15,7 +15,17 @@ export type PlanContent = {
   included: string[]; cta: string; contact_email?: string;
 };
 export type LegalContent = { title: string; draft?: boolean; updated?: string; sections: { heading: string; body: string }[] };
-export type PublicPlan = { key: string; name: string; description: string; features: string[]; price_display: string; contact_only: boolean };
+/** A plan as set in Admin > Plans and pricing (active plans only, in the admin's order). */
+export type PublicPlan = {
+  key: string; name: string; description: string; features: string[]; price_display: string; contact_only: boolean;
+  tagline: string; cta_label: string; contact_email: string; highlight: boolean;
+};
+
+/** Plans with their own sales page (/self-study, /coaching); other plans link to the pricing page. */
+export const PLAN_PAGES = ["self-study", "coaching"];
+
+/** Grid columns for a row of plan cards: two side by side, three or more in threes on wide screens. */
+export const planGrid = (n: number) => (n >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : n === 2 ? "sm:grid-cols-2" : "");
 
 async function getJson<T>(path: string): Promise<T | null> {
   await connection();

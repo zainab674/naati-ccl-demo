@@ -2,7 +2,7 @@ import { AudioLines, ChevronDown, ClipboardCheck, GraduationCap, MessageSquare, 
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import type { Faq, Feature, PlanContent, PublicPlan, Review } from "@/lib/content";
+import { type Faq, type Feature, PLAN_PAGES, type PlanContent, type PublicPlan, type Review } from "@/lib/content";
 import { cx } from "./cx";
 import { HeaderAuthLinks } from "./HeaderAuthLinks";
 import { Logo } from "./Logo";
@@ -239,11 +239,17 @@ export function PlanNotes() {
   );
 }
 
-/** Plan column in the style of the course page: mint panel, big navy name, price, items between thin rules, green button. */
-export function PlanCard({ plan, content, highlight }: { plan?: PublicPlan; content: PlanContent | null; highlight?: boolean }) {
+/**
+ * Plan column in the style of the course page: mint panel, big navy name, price, items between thin rules, green button.
+ * The admin's plan settings (Admin > Plans and pricing) come first; site_content.json text fills anything left empty.
+ */
+export function PlanCard({ plan, content, highlight: forced }: { plan?: PublicPlan; content: PlanContent | null; highlight?: boolean }) {
   const key = plan?.key ?? "";
-  const name = content?.title ?? plan?.name ?? "";
+  const name = plan?.name || content?.title || "";
   const contact = !plan || plan.contact_only;
+  const highlight = forced ?? plan?.highlight;
+  const tagline = plan?.tagline || content?.tagline;
+  const features = plan?.features?.length ? plan.features : content?.included ?? [];
   return (
     <div className={cx("relative flex flex-col rounded-md border bg-mint px-4 pb-6 pt-5 text-center text-navy-ink",
       highlight ? "border-signup shadow-[0_0_0_1px_var(--color-signup)]" : "border-mint-line")}>
@@ -254,15 +260,15 @@ export function PlanCard({ plan, content, highlight }: { plan?: PublicPlan; cont
       <div className="mt-1 text-xl font-bold">
         {plan?.price_display || <span className="text-sm font-semibold text-[#9b1c1c]">{contact ? "Contact us for pricing" : "See price at checkout"}</span>}
       </div>
-      {content?.tagline && <p className="mt-2 text-sm">{content.tagline}</p>}
+      {tagline && <p className="mt-2 text-sm">{tagline}</p>}
       <ul className="mt-2 flex-1">
-        {(content?.included ?? plan?.features ?? []).map((f) => (
+        {features.map((f) => (
           <li key={f} className="mx-auto max-w-[17rem] border-t border-navy-ink/60 py-2.5 text-[15px] first:mt-2">{f}</li>
         ))}
       </ul>
       <div className="mt-5 flex flex-col items-center gap-2">
-        <EnrolButton planKey={key} contact={contact} contactEmail={content?.contact_email} label={content?.cta} />
-        <Link href={`/${key}`} className="text-xs font-semibold text-navy-ink underline-offset-2 hover:underline">Plan details</Link>
+        <EnrolButton planKey={key} contact={contact} contactEmail={plan?.contact_email || content?.contact_email} label={plan?.cta_label || content?.cta} />
+        {PLAN_PAGES.includes(key) && <Link href={`/${key}`} className="text-xs font-semibold text-navy-ink underline-offset-2 hover:underline">Plan details</Link>}
       </div>
     </div>
   );

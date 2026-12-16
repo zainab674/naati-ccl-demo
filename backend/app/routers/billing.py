@@ -18,7 +18,8 @@ log = logging.getLogger("billing")
 
 def plan_dict(p: Plan) -> dict:
     return {"key": p.key, "name": p.name, "description": p.description, "features": p.features,
-            "price_display": billing.price_display(p), "contact_only": p.contact_only or not p.stripe_price_id}
+            "price_display": billing.price_display(p), "contact_only": p.contact_only or not p.stripe_price_id,
+            "tagline": p.tagline, "cta_label": p.cta_label, "contact_email": p.contact_email, "highlight": p.highlight}
 
 
 @router.get("/public/plans")
@@ -69,6 +70,7 @@ def billing_status(cu: CurrentUser = Depends(current_user), db: Session = Depend
     payments = db.scalars(select(Payment).where(Payment.user_id == cu.id).order_by(Payment.created_at.desc())).all()
     return {
         "subscription_status": cu.user.subscription_status.value,
+        "plan_key": sub.plan.key if sub and sub.plan else None,
         "has_billing_account": bool(cu.user.stripe_customer_id),
         "subscription": None if not sub else {
             "plan": sub.plan.name if sub.plan else None, "status": sub.status,

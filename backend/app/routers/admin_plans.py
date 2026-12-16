@@ -1,0 +1,165 @@
+"""Admin > Plans and pricing: the plans students can buy, their Stripe price and what the pricing pages show."""
+import logging
+import re
+import uuid
+
+import stripe
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..db import get_db
+from ..deps import require_admin
+from ..models import Payment, Plan, Subscription
+from ..services import billing
+from ..settings import get_settings
+
+router = APIRouter(prefix="/api/admin/plans", tags=["admin"], dependencies=[Depends(require_admin)])
+log = logging.getLogger("admin_plans")
+KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,58}$")
+PRICE_RE = re.compile(r"^price_[A-Za-z0-9]+$")
+
+
+def _usage(db: Session, plan_id) -> int:
+    subs = db.scalar(select(func.count()).select_from(Subscription).where(Subscription.plan_id == plan_id)) or 0
+    pays = db.scalar(select(func.count()).select_from(Payment).where(Payment.plan_id == plan_id)) or 0
+    return subs + pays
+
+
+def plan_admin_dict(db: Session, p: Plan) -> dict:
+    active_subs = db.scalar(select(func.count()).select_from(Subscription).where(
+        Subscription.plan_id == p.id, Subscription.status.in_(["active", "trialing", "past_due"]))) or 0
+    return {
+        "id": str(p.id), "key": p.key, "name": p.name, "tagline": p.tagline, "description": p.description,
+        "features": p.features or [], "price_display": p.price_display, "stripe_price_id": p.stripe_price_id,
+        "price_shown": billing.price_display(p), "contact_only": p.contact_only, "contact_email": p.contact_email,
+        "cta_label": p.cta_label, "highlight": p.highlight, "active": p.active, "sort_order": p.sort_order,
+        "buyable": not p.contact_only and bool(p.stripe_price_id), "active_subscriptions": active_subs,
+        "used": _usage(db, p.id) > 0,
+    }
+
+
+def _list(db: Session) -> list[dict]:
+    return [plan_admin_dict(db, p) for p in db.scalars(select(Plan).order_by(Plan.sort_order, Plan.name))]
+
+
+@router.get("")
+def list_plans(db: Session = Depends(get_db)):
+    return {"plans": _list(db), "stripe_configured": bool(get_settings().stripe_secret_key),
+            "checkout_mode": get_settings().stripe_checkout_mode}
+
+
+class PlanIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    tagline: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=5000)
+    features: list[str] | None = Field(default=None, max_length=30)
+    price_display: str | None = Field(default=None, max_length=60)
+    stripe_price_id: str | None = Field(default=None, max_length=100)
+    contact_only: bool | None = None
+    contact_email: str | None = Field(default=None, max_length=200)
+    cta_label: str | None = Field(default=None, max_length=60)
+    highlight: bool | None = None
+    active: bool | None = None
+
+
+class PlanCreate(PlanIn):
+    key: str
+    name: str = Field(min_length=1, max_length=100)
+
+
+def _apply(db: Session, p: Plan, body: PlanIn) -> None:
+    data = body.model_dump(exclude_unset=True)
+    for k in ("name", "tagline", "description", "price_display", "stripe_price_id", "contact_email", "cta_label"):
+        if k in data and data[k] is not None:
+            data[k] = data[k].strip()
+    if data.get("features") is not None:
+        data["features"] = [f.strip()[:200] for f in data["features"] if f and f.strip()]
+    if data.get("stripe_price_id") and not PRICE_RE.match(data["stripe_price_id"]):
+        raise HTTPException(400, "A Stripe price ID looks like price_1AbC... (copy it from the product in Stripe)")
+    if data.get("contact_email") and "@" not in data["contact_email"]:
+        raise HTTPException(400, "Contact email is not an email address")
+    for k, v in data.items():
+        if v is not None:  # None = not sent
+            setattr(p, k, v)
+    if p.highlight:  # one "Most popular" plan at a time
+        for other in db.scalars(select(Plan).where(Plan.id != p.id, Plan.highlight)):
+            other.highlight = False
+
+
+@router.post("")
+def create_plan(body: PlanCreate, db: Session = Depends(get_db)):
+    key = body.key.strip().lower()
+    if not KEY_RE.match(key):
+        raise HTTPException(400, "Key: lowercase letters, numbers and dashes (it becomes part of the enrol link)")
+    if db.scalar(select(Plan.id).where(Plan.key == key)):
+        raise HTTPException(409, "A plan with this key already exists")
+    last = db.scalar(select(func.max(Plan.sort_order))) or 0
+    p = Plan(key=key, name=body.name.strip(), sort_order=last + 1, active=False, contact_only=True)
+    db.add(p)
+    db.flush()
+    _apply(db, p, PlanIn(**body.model_dump(exclude={"key"}, exclude_unset=True)))
+    db.commit()
+    return {"plans": _list(db), "id": str(p.id)}
+
+
+@router.patch("/{plan_id}")
+def update_plan(plan_id: uuid.UUID, body: PlanIn, db: Session = Depends(get_db)):
+    p = db.get(Plan, plan_id) or _missing()
+    _apply(db, p, body)
+    db.commit()
+    return {"plans": _list(db)}
+
+
+class MoveIn(BaseModel):
+    direction: int = Field(ge=-1, le=1)
+
+
+@router.post("/{plan_id}/move")
+def move_plan(plan_id: uuid.UUID, body: MoveIn, db: Session = Depends(get_db)):
+    plans = list(db.scalars(select(Plan).order_by(Plan.sort_order, Plan.name)))
+    i = next((n for n, x in enumerate(plans) if x.id == plan_id), None)
+    if i is None:
+        _missing()
+    j = i + body.direction
+    if 0 <= j < len(plans):
+        plans[i], plans[j] = plans[j], plans[i]
+    for n, x in enumerate(plans):
+        x.sort_order = n + 1
+    db.commit()
+    return {"plans": _list(db)}
+
+
+@router.delete("/{plan_id}")
+def delete_plan(plan_id: uuid.UUID, db: Session = Depends(get_db)):
+    p = db.get(Plan, plan_id) or _missing()
+    if _usage(db, p.id):
+        raise HTTPException(409, "Students have bought this plan, so it is kept for their records. Hide it instead.")
+    db.delete(p)
+    db.commit()
+    return {"plans": _list(db)}
+
+
+@router.post("/{plan_id}/check-price")
+def check_price(plan_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Read the plan's Stripe price, so the admin sees what Checkout will charge."""
+    p = db.get(Plan, plan_id) or _missing()
+    if not p.stripe_price_id:
+        raise HTTPException(400, "This plan has no Stripe price ID")
+    try:
+        price = billing.client().v1.prices.retrieve(p.stripe_price_id)
+    except billing.BillingNotConfigured as e:
+        raise HTTPException(400, str(e)) from e
+    except stripe.StripeError as e:
+        log.info("price check failed for %s: %s", p.stripe_price_id, e)
+        reason = getattr(e, "user_message", None) or "check the ID, and that it is a test or live price matching your key"
+        raise HTTPException(400, f"Stripe could not find this price ({reason})") from e
+    interval = price.recurring.interval if getattr(price, "recurring", None) else None
+    return {"amount": billing.format_amount(price.unit_amount, price.currency, interval),
+            "recurring": bool(interval), "active": bool(price.active),
+            "matches_checkout_mode": bool(interval) == (get_settings().stripe_checkout_mode == "subscription")}
+
+
+def _missing():
+    raise HTTPException(404, "Plan not found")

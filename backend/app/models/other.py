@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, ForeignKey, Integer, String, Text, UniqueConstraint, false as sa_false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..db import Base, IdMixin, utcnow
@@ -105,6 +105,11 @@ class Plan(IdMixin, Base):
     contact_only: Mapped[bool] = mapped_column(default=False)        # Coaching: "Contact us" until booking exists
     active: Mapped[bool] = mapped_column(default=True)
     sort_order: Mapped[int] = mapped_column(default=0)
+    # Plan card on the pricing pages, edited in Admin > Plans and pricing (empty = the site_content.json text).
+    tagline: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    cta_label: Mapped[str] = mapped_column(String(60), default="", server_default="")      # button text
+    contact_email: Mapped[str] = mapped_column(String(200), default="", server_default="")  # for contact-only plans
+    highlight: Mapped[bool] = mapped_column(default=False, server_default=sa_false())      # "Most popular" badge
 
 
 class Subscription(IdMixin, Base):

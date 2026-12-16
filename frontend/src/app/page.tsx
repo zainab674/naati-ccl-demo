@@ -34,7 +34,6 @@ export default async function HomePage() {
     getContent<HomeContent>("home"), getContent<Faq>("faq"), getContent<Review[]>("reviews"), getPlans(),
     getContent<PlanContent>("self-study"), getContent<PlanContent>("coaching"), getLanguages(), getTheme(),
   ]);
-  const plan = (k: string) => plans.find((p) => p.key === k);
   const cta = home?.hero_cta || "Start free";
   // Filipino is the launch language, so it leads.
   const langs = [...languages].sort((a, b) => Number(b.code.startsWith("fil")) - Number(a.code.startsWith("fil")));
@@ -193,9 +192,12 @@ export default async function HomePage() {
             <h2 className={h2}>Plans</h2>
             <p className={cx(lead, "mt-3")}>Start free, then choose the plan that suits how you like to prepare.</p>
           </Reveal>
-          <Stagger className="mt-12 grid gap-6 md:grid-cols-2" gap={0.1}>
-            <StaggerItem className="flex [&>div]:flex-1"><PlanCard plan={plan("self-study")} content={selfStudy} highlight /></StaggerItem>
-            <StaggerItem className="flex [&>div]:flex-1"><PlanCard plan={plan("coaching")} content={coaching} /></StaggerItem>
+          <Stagger className={cx("mt-12 grid gap-6", plans.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2")} gap={0.1}>
+            {plans.map((p) => (
+              <StaggerItem key={p.key} className="flex [&>div]:flex-1">
+                <PlanCard plan={p} content={p.key === "self-study" ? selfStudy : p.key === "coaching" ? coaching : null} />
+              </StaggerItem>
+            ))}
           </Stagger>
         </div>
       </section>

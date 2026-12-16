@@ -7,15 +7,13 @@ import {
   AskUs, btnSignup, courseColumn, CourseCta, CourseHeading, CourseTitleBar, EnrolButton, FaqList, FeatureAccordion,
   PlanCard, PlanNotes, PublicPage, ReadyBox, Reviews,
 } from "@/components/public";
-import { type Faq, getContent, getPlans, type HomeContent, type PlanContent, type Review } from "@/lib/content";
+import { type Faq, getContent, getPlans, type HomeContent, PLAN_PAGES, planGrid, type PlanContent, type Review } from "@/lib/content";
 
 export async function planMetadata(key: string): Promise<Metadata> {
   const c = await getContent<PlanContent>(key);
   return { title: c?.seo_title ?? c?.title, description: c?.seo_description,
     openGraph: { title: c?.seo_title, description: c?.seo_description } };
 }
-
-const PLAN_KEYS = ["self-study", "coaching"] as const;
 
 /**
  * Product sales page laid out like the course pages on edubenchmark.com (e.g. /course/oet): navy title bar, green
@@ -24,7 +22,7 @@ const PLAN_KEYS = ["self-study", "coaching"] as const;
 export default async function PlanLanding({ planKey }: { planKey: string }) {
   const [c, plans, reviews, faq, home, ...others] = await Promise.all([
     getContent<PlanContent>(planKey), getPlans(), getContent<Review[]>("reviews"), getContent<Faq>("faq"),
-    getContent<HomeContent>("home"), ...PLAN_KEYS.map((k) => getContent<PlanContent>(k)),
+    getContent<HomeContent>("home"), ...PLAN_PAGES.map((k) => getContent<PlanContent>(k)),
   ]);
   if (!c) notFound();
   const plan = plans.find((p) => p.key === planKey);
@@ -57,9 +55,9 @@ export default async function PlanLanding({ planKey }: { planKey: string }) {
       </div>
 
       <section id="plans" className="scroll-mt-32 px-4 pt-14 sm:px-6">
-        <div className="mx-auto grid max-w-3xl gap-6 pt-3 sm:grid-cols-2">
-          {PLAN_KEYS.map((k, i) => (
-            <PlanCard key={k} plan={plans.find((p) => p.key === k)} content={others[i]} highlight={k === planKey} />
+        <div className={cx("mx-auto grid gap-6 pt-3", plans.length >= 3 ? "max-w-5xl" : "max-w-3xl", planGrid(plans.length))}>
+          {plans.map((p) => (
+            <PlanCard key={p.key} plan={p} content={others[PLAN_PAGES.indexOf(p.key)] ?? null} highlight={p.key === planKey} />
           ))}
         </div>
         <PlanNotes />

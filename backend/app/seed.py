@@ -74,7 +74,8 @@ def seed(db: Session) -> None:
         if not plan:
             plan = Plan(**spec)
             db.add(plan)
-        if prices[spec["key"]]:
+        # The env price is only a starting value: once set, admins manage it in Admin > Plans and pricing.
+        if prices[spec["key"]] and not plan.stripe_price_id:
             plan.stripe_price_id = prices[spec["key"]]
             plan.contact_only = False
 
