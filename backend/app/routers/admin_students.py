@@ -87,6 +87,7 @@ def student(user_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Se
         "id": str(u.id), "name": u.full_name, "email": u.email, "role": u.role.value,
         "subscription_status": effective_status(u).value, "stripe_customer_id": u.stripe_customer_id,
         "access_expires_at": u.access_expires_at.isoformat() if u.access_expires_at else None,
+        "plan": {"key": u.plan.key, "name": u.plan.name} if u.plan else None,  # None = every plan's content
         "language": u.preferred_language.code if u.preferred_language else None,
         "is_active": u.is_active, "first_name": u.first_name, "last_name": u.last_name,
         "enrolled_by": _name(db, u.enrolled_by_id), "teacher": _teacher(u), "stripe_managed": enrolment.stripe_managed(db, u),

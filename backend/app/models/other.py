@@ -18,6 +18,8 @@ class Course(IdMixin, Base):
     status: Mapped[ContentStatus] = mapped_column(enum_col(ContentStatus), default=ContentStatus.DRAFT)
     sort_order: Mapped[int] = mapped_column(default=0)
     is_free: Mapped[bool] = mapped_column(default=False)
+    # Plan keys (Plan.key) that unlock this when it is not free; [] = any paid plan. See deps.can_open.
+    plan_keys: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # None = for every language (e.g. the introduction); otherwise e.g. exam preparation for one language.
     language_pair_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("language_pairs.id"), nullable=True,
                                                                index=True)
@@ -57,6 +59,8 @@ class Lesson(IdMixin, Base):
     notes_html: Mapped[str] = mapped_column(Text, default="")  # shown under the lesson text; sanitised on write
     duration_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)  # as entered; never estimated
     is_free: Mapped[bool] = mapped_column(default=False)
+    # Plan keys (Plan.key) that unlock this when it is not free; [] = any paid plan. Also limited by the course's plans. See deps.can_open.
+    plan_keys: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     status: Mapped[ContentStatus] = mapped_column(enum_col(ContentStatus), default=ContentStatus.PUBLISHED)
     chapter_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("course_chapters.id", ondelete="SET NULL"),
                                                          nullable=True, index=True)

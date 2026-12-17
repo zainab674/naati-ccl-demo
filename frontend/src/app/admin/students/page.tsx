@@ -10,6 +10,7 @@ import ImportReport, { type ImportJob } from "@/components/ImportReport";
 import { useUser } from "@/components/AppShell";
 import MessageStudents from "@/components/MessageStudents";
 import TeacherSelect, { type Teacher, useTeachers } from "@/components/TeacherSelect";
+import { PlanSelect, usePlanOptions } from "@/components/AccessPicker";
 import { Badge, Button, Card, ErrorNote, Field, inputClass, Modal, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { subTone } from "@/lib/admin";
 import { api, fetchLanguages, fmtDate, type Language } from "@/lib/api";
@@ -19,10 +20,10 @@ type Row = { id: string; name: string; email: string; subscription_status: strin
   dialogue_attempts: number; average_dialogue_score: number | null; last_attempt_at: string | null; flagged: boolean;
   teacher: { id: string; name: string } | null };
 
-type NewStudent = { first_name: string; last_name: string; email: string; language: string; access: string; access_until: string;
+type NewStudent = { first_name: string; last_name: string; email: string; language: string; access: string; access_until: string; plan: string;
   target_exam_date: string; note: string; signin: "invite" | "password"; password: string; teacher_id: string };
 
-const EMPTY: NewStudent = { first_name: "", last_name: "", email: "", language: "", access: "Trial", access_until: "",
+const EMPTY: NewStudent = { first_name: "", last_name: "", email: "", language: "", access: "Trial", access_until: "", plan: "",
   target_exam_date: "", note: "", signin: "invite", password: "", teacher_id: "" };
 
 type BulkResult = { report: ImportJob["report"]; committed: boolean; created: { id: string; email: string }[] };
@@ -127,6 +128,7 @@ export default function AdminStudents() {
 function AddStudent({ open, languages, teachers, onClose, onDone }:
   { open: boolean; languages: Language[]; teachers: Teacher[]; onClose: () => void; onDone: (msg: string) => void }) {
   const [f, setF] = useState<NewStudent>(EMPTY);
+  const plans = usePlanOptions();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (patch: Partial<NewStudent>) => setF({ ...f, ...patch });
@@ -136,7 +138,7 @@ function AddStudent({ open, languages, teachers, onClose, onDone }:
     setError("");
     try {
       await api("/admin/students", { method: "POST", json: {
-        first_name: f.first_name, last_name: f.last_name, email: f.email, language: f.language || null, access: f.access,
+        first_name: f.first_name, last_name: f.last_name, email: f.email, language: f.language || null, access: f.access, plan: f.plan,
         access_until: f.access !== "None" && f.access_until ? f.access_until : null, target_exam_date: f.target_exam_date || null,
         note: f.note, send_invite: f.signin === "invite", password: f.signin === "password" ? f.password : null,
         teacher_id: f.teacher_id || null } });
@@ -167,6 +169,7 @@ function AddStudent({ open, languages, teachers, onClose, onDone }:
           <Field label="Access until" type="date" value={f.access_until} disabled={f.access === "None"}
             onChange={(e) => set({ access_until: e.target.value })} hint="Leave empty for no end date." />
         </div>
+        <PlanSelect plans={plans} value={f.plan} onChange={(plan) => set({ plan })} disabled={f.access === "None"} />
         <Field label="Target exam date (optional)" type="date" value={f.target_exam_date} onChange={(e) => set({ target_exam_date: e.target.value })} />
         {teachers.length > 0 && <TeacherSelect teachers={teachers} value={f.teacher_id} onChange={(id) => set({ teacher_id: id })} />}
         <Field label="Note (optional)" value={f.note} onChange={(e) => set({ note: e.target.value })} hint="E.g. demo account, paid by bank transfer." />
@@ -210,7 +213,7 @@ function BulkEnrol({ open, teachers, onClose }: { open: boolean; teachers: Teach
   return (
     <Modal open={open} onClose={close} title="Bulk enrol students" wide>
       <div className="space-y-4 text-sm">
-        <p className="text-slate-600">Columns: <code>first_name, email</code> (required), <code>last_name, language, access, access_until, target_exam_date, note</code>.
+        <p className="text-slate-600">Columns: <code>first_name, email</code> (required), <code>last_name, language, access, access_until, target_exam_date, note, plan</code> (a plan key such as <code>coaching</code>; empty = all plans).
           Access is Active, Trial or None; dates are YYYY-MM-DD or DD/MM/YYYY. Students who already have an account are skipped.</p>
         <CsvFormatButtons formatUrl="/api/admin/students-import/template" exampleUrl="/api/admin/students-import/example" />
         <input type="file" accept=".csv,text/csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setResult(null); }}

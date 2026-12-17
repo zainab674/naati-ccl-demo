@@ -14,6 +14,7 @@ from ..models import (ContentStatus, Dialogue, Difficulty, LanguagePair, Meaning
                       MockTestDialogue, Segment, Topic)
 from ..services import languages, media_ingest
 from ..services.imports.common import valid_url
+from ..services.plan_access import set_plan_keys
 from ..services.storage import get_storage
 from ..settings import ccl_config, scoring_config
 
@@ -56,7 +57,7 @@ def dialogue_summary(d: Dialogue) -> dict:
     return {
         "id": str(d.id), "key": d.key, "title": d.title, "topic": d.topic.name if d.topic else None,
         "topic_id": str(d.topic_id) if d.topic_id else None, "difficulty": d.difficulty.value,
-        "status": d.status.value, "is_free": d.is_free, "version": d.version,
+        "status": d.status.value, "is_free": d.is_free, "plan_keys": d.plan_keys or [], "version": d.version,
         "language_pair": d.language_pair.display_name, "language": d.language_pair.lote.code,
         "language_name": d.language_pair.lote.name, "segments": len(active),
         "meaning_units": sum(1 for s in active for m in s.meaning_units if m.active),
@@ -110,6 +111,7 @@ class DialogueIn(BaseModel):
     difficulty: Difficulty | None = None
     status: ContentStatus | None = None
     is_free: bool | None = None
+    plan_keys: list[str] | None = None  # plans that unlock it when not free; [] = any paid plan
     maximum_score: float | None = Field(default=None, gt=0)
     passing_score: float | None = Field(default=None, ge=0)
     sort_order: int | None = None
@@ -124,8 +126,10 @@ def update_dialogue(dialogue_id: uuid.UUID, body: DialogueIn, db: Session = Depe
         problems = publish_problems(d)
         if problems:
             raise HTTPException(400, "Cannot publish yet: " + " ".join(problems))
-    for field in body.model_fields_set - {"intro_audio_url"}:
+    for field in body.model_fields_set - {"intro_audio_url", "plan_keys"}:
         setattr(d, field, getattr(body, field))
+    if "plan_keys" in body.model_fields_set:
+        set_plan_keys(db, d, body.plan_keys)
     if "intro_audio_url" in body.model_fields_set:
         url = (body.intro_audio_url or "").strip()
         if url and not valid_url(url):
@@ -248,7 +252,7 @@ def _lang(pair: LanguagePair | None) -> dict:
 def mock_dict(m: MockTest) -> dict:
     pair = m.dialogues[0].dialogue.language_pair if m.dialogues else None
     return {"id": str(m.id), "key": m.key, "title": m.title, "status": m.status.value, "is_free": m.is_free,
-            "sort_order": m.sort_order, **_lang(pair),
+            "plan_keys": m.plan_keys or [], "sort_order": m.sort_order, **_lang(pair),
             "dialogues": [{"id": str(md.dialogue_id), "title": md.dialogue.title, "status": md.dialogue.status.value}
                           for md in m.dialogues]}
 
@@ -263,6 +267,7 @@ class MockTestIn(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     dialogue_ids: list[uuid.UUID]
     is_free: bool = False
+    plan_keys: list[str] = Field(default_factory=list)  # plans that unlock it when not free; [] = any paid plan
     sort_order: int = 0
     status: ContentStatus = ContentStatus.DRAFT
 
@@ -277,6 +282,7 @@ def _apply_mock(db: Session, m: MockTest, body: MockTestIn) -> None:
     if body.status == ContentStatus.PUBLISHED and any(d.status != ContentStatus.PUBLISHED for d in dialogues):
         raise HTTPException(400, "Publish both dialogues before publishing the mock test")
     m.key, m.title, m.is_free, m.sort_order, m.status = body.key, body.title, body.is_free, body.sort_order, body.status
+    set_plan_keys(db, m, body.plan_keys)
     m.language_pair_id = dialogues[0].language_pair_id
     m.dialogues.clear()
     db.flush()

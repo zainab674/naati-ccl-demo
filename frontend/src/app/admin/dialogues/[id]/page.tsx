@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import { AccessPicker } from "@/components/AccessPicker";
 import { Badge, Button, Card, cx, ErrorNote, Field, inputClass, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { statusTone } from "@/lib/admin";
@@ -16,7 +17,7 @@ type Seg = {
   duration_seconds: number | null; source_audio_url: string; has_waveform: boolean; meaning_units: MU[];
 };
 type Detail = {
-  id: string; key: string; title: string; topic_id: string | null; difficulty: string; status: string; is_free: boolean;
+  id: string; key: string; title: string; topic_id: string | null; difficulty: string; status: string; is_free: boolean; plan_keys: string[];
   version: number; description: string; instructions: string; maximum_score: number; passing_score: number;
   sort_order: number; publish_problems: string[]; segments: Seg[]; language_pair: string;
   intro_audio_url: string; intro_media_status: string; intro_media_error: string; intro_duration_seconds: number | null;
@@ -33,7 +34,7 @@ export default function DialogueEditor() {
   const apply = useCallback((x: Detail) => {
     setD(x);
     setForm({ title: x.title, description: x.description, instructions: x.instructions, topic_id: x.topic_id,
-      difficulty: x.difficulty, is_free: x.is_free, maximum_score: x.maximum_score, passing_score: x.passing_score, sort_order: x.sort_order,
+      difficulty: x.difficulty, is_free: x.is_free, plan_keys: x.plan_keys, maximum_score: x.maximum_score, passing_score: x.passing_score, sort_order: x.sort_order,
       intro_audio_url: x.intro_audio_url });
   }, []);
   useEffect(() => {
@@ -104,7 +105,7 @@ export default function DialogueEditor() {
                 {d.intro_media_error && <span className="text-rose-700"> {d.intro_media_error}</span>}</>}
             </p>
           </div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!form.is_free} onChange={(e) => setForm({ ...form, is_free: e.target.checked })} className="accent-brand-600" /> Free (open to students without a plan)</label>
+          <AccessPicker value={{ is_free: !!form.is_free, plan_keys: form.plan_keys ?? [] }} onChange={(v) => setForm({ ...form, ...v })} />
           <div className="text-right"><Button onClick={() => save(form, "details")} loading={busy === "details"}>Save details</Button></div>
         </div>
       </Card>

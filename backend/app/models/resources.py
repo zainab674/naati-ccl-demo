@@ -1,7 +1,7 @@
 """Learning hub: ebooks, glossaries, worksheets, audio, video, articles and links (MVP_SPEC module 15)."""
 import uuid
 
-from sqlalchemy import ForeignKey, String, Text
+from sqlalchemy import JSON, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..db import Base, IdMixin
@@ -22,6 +22,8 @@ class Resource(IdMixin, Base):
     topic_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("topics.id"), nullable=True)
     status: Mapped[ContentStatus] = mapped_column(enum_col(ContentStatus), default=ContentStatus.DRAFT)
     is_free: Mapped[bool] = mapped_column(default=False)
+    # Plan keys (Plan.key) that unlock this when it is not free; [] = any paid plan. See deps.can_open.
+    plan_keys: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     sort_order: Mapped[int] = mapped_column(default=0)
     file_key: Mapped[str] = mapped_column(String(400), default="")       # storage key; never exposed to students
     file_name: Mapped[str] = mapped_column(String(255), default="")

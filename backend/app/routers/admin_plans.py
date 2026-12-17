@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import CurrentUser, require_admin
-from ..models import Payment, Plan, Subscription
+from ..models import Payment, Plan, Subscription, User
 from ..seed import PLANS_SETTING
 from ..services import billing, platform
+from ..services.plan_access import forget_plan
 from ..settings import get_settings
 
 router = APIRouter(prefix="/api/admin/plans", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -25,7 +26,8 @@ PRICE_RE = re.compile(r"^price_[A-Za-z0-9]+$")
 def _usage(db: Session, plan_id) -> int:
     subs = db.scalar(select(func.count()).select_from(Subscription).where(Subscription.plan_id == plan_id)) or 0
     pays = db.scalar(select(func.count()).select_from(Payment).where(Payment.plan_id == plan_id)) or 0
-    return subs + pays
+    students = db.scalar(select(func.count()).select_from(User).where(User.plan_id == plan_id)) or 0
+    return subs + pays + students
 
 
 def plan_admin_dict(db: Session, p: Plan) -> dict:
@@ -146,7 +148,8 @@ def move_plan(plan_id: uuid.UUID, body: MoveIn, cu: CurrentUser = Depends(requir
 def delete_plan(plan_id: uuid.UUID, cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
     p = db.get(Plan, plan_id) or _missing()
     if _usage(db, p.id):
-        raise HTTPException(409, "Students have bought this plan, so it is kept for their records. Hide it instead.")
+        raise HTTPException(409, "Students have this plan or bought it, so it is kept for their records. Hide it instead.")
+    forget_plan(db, p.key)
     db.delete(p)
     _admin_managed(db, cu)
     db.commit()

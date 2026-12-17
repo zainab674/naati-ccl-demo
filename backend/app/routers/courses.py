@@ -10,6 +10,7 @@ from ..deps import CurrentUser, current_user, ensure_access, is_locked
 from ..models import ContentStatus, Course, Lesson, LessonLink, LessonProgress
 from ..services import courses as outline_svc
 from ..services import activity, content_images, languages, lesson_links, teachers
+from ..services.plan_access import PlanNames, lesson_plans
 
 router = APIRouter(prefix="/api", tags=["courses"])
 
@@ -21,6 +22,14 @@ def _visible_lessons(c: Course) -> list[Lesson]:
 
 def _lesson_free(c: Course, lesson: Lesson) -> bool:
     return c.is_free or lesson.is_free
+
+
+def _lesson_keys(c: Course, lesson: Lesson) -> list:
+    return lesson_plans(c.plan_keys, lesson.plan_keys)
+
+
+def _locked(user, c: Course, lesson: Lesson) -> bool:
+    return is_locked(user, _lesson_free(c, lesson), _lesson_keys(c, lesson))
 
 
 def _done(db: Session, user_id) -> set:
@@ -54,6 +63,7 @@ def _next_lesson(lessons: list[Lesson], done: set) -> Lesson | None:
 def courses(language: str = "", cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
     """Courses for every language plus those for the chosen one ("" = the student's own, "all" = every course)."""
     done = _done(db, cu.id)
+    names = PlanNames(db)
     out = []
     query = select(Course).where(Course.status == ContentStatus.PUBLISHED).order_by(Course.sort_order, Course.title)
     query = teachers.visible_courses(query, cu.user)
@@ -68,12 +78,13 @@ def courses(language: str = "", cu: CurrentUser = Depends(current_user), db: Ses
         nxt = _next_lesson(lessons, done)
         out.append({"id": str(c.id), "title": c.title, "description": c.description, "lessons": len(lessons),
                     "duration_minutes": _duration(lessons), "image_url": _image_url(c),
-                    "next_lesson": {"id": str(nxt.id), "locked": is_locked(cu.user, _lesson_free(c, nxt))} if nxt else None,
+                    "next_lesson": {"id": str(nxt.id), "locked": _locked(cu.user, c, nxt)} if nxt else None,
                     "teacher": c.owner.full_name if c.owner else None,
                     "language_name": c.language_pair.lote.name if c.language_pair else None,
                     "completed": sum(1 for lesson in lessons if lesson.id in done),
                     "free_lessons": sum(1 for lesson in lessons if _lesson_free(c, lesson)),
-                    "locked": all(is_locked(cu.user, _lesson_free(c, lesson)) for lesson in lessons) if lessons else False})
+                    "locked": all(_locked(cu.user, c, lesson) for lesson in lessons) if lessons else False,
+                    "plans": names(c.is_free, c.plan_keys)})
     return out
 
 
@@ -82,10 +93,12 @@ def course(course_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Se
     c = _course_or_404(db, course_id, cu)
     done = _done(db, cu.id)
     numbers = outline_svc.display_numbers(c)
+    names = PlanNames(db)
 
     def item(lesson: Lesson) -> dict:
         return {"id": str(lesson.id), "lesson_number": lesson.lesson_number, "number": numbers[lesson.id],
-                "title": lesson.title, "is_free": _lesson_free(c, lesson), "locked": is_locked(cu.user, _lesson_free(c, lesson)),
+                "title": lesson.title, "is_free": _lesson_free(c, lesson), "locked": _locked(cu.user, c, lesson),
+                "plans": names(_lesson_free(c, lesson), _lesson_keys(c, lesson)),
                 "completed": lesson.id in done, "has_video": bool(lesson.video_url),
                 "duration_minutes": lesson.duration_minutes}
 
@@ -131,7 +144,7 @@ def lesson(lesson_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Se
     if not les or les.status != ContentStatus.PUBLISHED:
         raise HTTPException(404, "Lesson not found")
     c = _course_or_404(db, les.course_id, cu)
-    ensure_access(cu.user, _lesson_free(c, les))
+    ensure_access(cu.user, _lesson_free(c, les), _lesson_keys(c, les))
     visible = _visible_lessons(c)
     idx = next(i for i, x in enumerate(visible) if x.id == les.id)
     nxt = visible[idx + 1] if idx + 1 < len(visible) else None
@@ -143,7 +156,7 @@ def lesson(lesson_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Se
             "notes_html": les.notes_html, "duration_minutes": les.duration_minutes,
             "links": lesson_links.as_list(les, lambda x: f"/api/lessons/{les.id}/links/{x.id}/file"),
             "completed": les.id in _done(db, cu.id),
-            "next": {"id": str(nxt.id), "title": nxt.title, "locked": is_locked(cu.user, _lesson_free(c, nxt))} if nxt else None,
+            "next": {"id": str(nxt.id), "title": nxt.title, "locked": _locked(cu.user, c, nxt)} if nxt else None,
             "previous": {"id": str(prev.id), "title": prev.title} if prev else None}
 
 

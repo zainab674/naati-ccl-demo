@@ -79,16 +79,45 @@ def requires_active_plan(cu: CurrentUser = Depends(current_user)) -> CurrentUser
     return cu
 
 
-def ensure_access(user: User, is_free: bool) -> None:
-    """For content with a free flag (intro dialogue, free lessons): free items are open to any signed-in user."""
-    if not is_free and not has_active_plan(user):
-        raise HTTPException(402, "An active plan is required")
+def plan_allows(user: User, plan_keys: list | None) -> bool:
+    """Whether the student's plan is one of plan_keys ([] = any plan). Staff, and active access with no plan recorded
+    (given by hand as "All plans", or before plans existed), open everything."""
+    if user.is_staff or not plan_keys:
+        return True
+    return user.plan is None or user.plan.key in plan_keys
+
+
+def can_open(user: User, is_free: bool, plan_keys: list | None = None) -> bool:
+    """The one access rule: free items are open to any signed-in user; others need an active plan, and when the item
+    lists plans (e.g. Coaching only), one of those plans."""
+    return is_free or (has_active_plan(user) and plan_allows(user, plan_keys))
+
+
+def ensure_access(user: User, is_free: bool, plan_keys: list | None = None) -> None:
+    """402 when the user cannot open the item; the message names the plan to upgrade to."""
+    if can_open(user, is_free, plan_keys):
+        return
+    if has_active_plan(user):
+        raise HTTPException(402, f"This is part of the {plan_names(user, plan_keys)} plan. Upgrade to open it.")
+    raise HTTPException(402, "An active plan is required")
+
+
+def plan_names(user: User, plan_keys: list | None) -> str:
+    """"Coaching" or "Self-Study or Coaching", from the plans table; unknown keys are shown as they are."""
+    if not plan_keys:
+        return ""
+    from sqlalchemy.orm import object_session
+
+    from .models import Plan
+    db = object_session(user)
+    names = {p.key: p.name for p in db.query(Plan).filter(Plan.key.in_(plan_keys))} if db else {}
+    return " or ".join(names.get(k, k) for k in plan_keys)
 
 
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else ""
 
 
-def is_locked(user: User, is_free: bool) -> bool:
-    """For list views: show paid items to everyone, marked locked when the user has no active plan."""
-    return not is_free and not has_active_plan(user)
+def is_locked(user: User, is_free: bool, plan_keys: list | None = None) -> bool:
+    """For list views: show paid items to everyone, marked locked when the user cannot open them."""
+    return not can_open(user, is_free, plan_keys)

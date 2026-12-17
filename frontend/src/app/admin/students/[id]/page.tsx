@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useUser } from "@/components/AppShell";
 import MessageStudents from "@/components/MessageStudents";
 import TeacherSelect, { useTeachers } from "@/components/TeacherSelect";
+import { PlanSelect, usePlanOptions } from "@/components/AccessPicker";
 import { Badge, Button, Card, ErrorNote, Field, inputClass, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { subTone } from "@/lib/admin";
 import { api, fetchLanguages, fmtDate, fmtDateTime, type Language } from "@/lib/api";
@@ -15,6 +16,7 @@ import type { AttemptSummary } from "@/lib/student";
 
 type Student = {
   id: string; name: string; first_name: string; last_name: string; email: string; subscription_status: string;
+  plan: { key: string; name: string } | null;
   stripe_customer_id: string | null; access_expires_at: string | null; language: string | null; is_active: boolean;
   enrolled_by: string | null; teacher: { id: string; name: string } | null; stripe_managed: boolean; access_is_manual: boolean;
   target_exam_date: string | null; created_at: string; last_login_at: string | null; flagged: boolean; lessons_completed: number;
@@ -53,6 +55,8 @@ export default function AdminStudent() {
             <div className="flex justify-between"><span className="text-slate-500">Access</span>
               <span><Badge tone={subTone(s.subscription_status)}>{s.subscription_status}</Badge>
                 {s.access_expires_at && <span className="ml-2 text-slate-500">until {fmtDate(s.access_expires_at)}</span>}</span></div>
+            {s.subscription_status !== "None" && s.subscription_status !== "Expired" && (
+              <div className="flex justify-between"><span className="text-slate-500">Plan</span><span>{s.plan?.name ?? "All plans"}</span></div>)}
             {!s.is_active && <div className="flex justify-between"><span className="text-slate-500">Account</span><Badge>Deactivated</Badge></div>}
             {s.enrolled_by && <div className="flex justify-between"><span className="text-slate-500">Enrolled by</span><span>{s.enrolled_by}</span></div>}
             {!isAdmin && <div className="flex justify-between"><span className="text-slate-500">Teacher</span><span>{s.teacher?.name ?? "–"}</span></div>}
@@ -160,13 +164,15 @@ function AccessCard({ s, onSaved }: { s: Student; onSaved: () => void }) {
   const [access, setAccess] = useState(current);
   const [until, setUntil] = useState(s.access_expires_at ? s.access_expires_at.slice(0, 10) : "");
   const [note, setNote] = useState("");
+  const [plan, setPlan] = useState(s.plan?.key ?? "");
+  const plans = usePlanOptions();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const save = async () => {
     setBusy(true);
     setMsg(null);
     try {
-      await api(`/admin/students/${s.id}/access`, { method: "POST", json: { access, access_until: access !== "None" && until ? until : null, note } });
+      await api(`/admin/students/${s.id}/access`, { method: "POST", json: { access, access_until: access !== "None" && until ? until : null, note, plan } });
       setMsg({ ok: true, text: "Access updated." });
       onSaved();
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
@@ -183,6 +189,7 @@ function AccessCard({ s, onSaved }: { s: Student; onSaved: () => void }) {
           </select></label>
         <Field label="Until" type="date" value={until} disabled={access === "None"} onChange={(e) => setUntil(e.target.value)} hint="Empty = no end date." />
       </div>
+      <PlanSelect plans={plans} value={plan} onChange={setPlan} disabled={access === "None"} />
       <Field label="Note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="E.g. extended until the March exam" />
       <Note msg={msg} />
       <Button size="sm" onClick={save} loading={busy}>Save access</Button>

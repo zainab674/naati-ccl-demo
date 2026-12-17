@@ -12,11 +12,11 @@ from ...models import ContentStatus, Course, CourseChapter, Lesson
 from .. import lesson_links
 from ..html import sanitize
 from ..languages import english, get_or_create_pair, lotes_by_code
-from .common import MAX_NUMBER, Report, check_lengths, parse_bool, read_csv, valid_url
+from .common import MAX_NUMBER, Report, check_lengths, parse_bool, parse_plans, read_csv, valid_url
 
 REQUIRED = ["course_key", "course_title", "lesson_no", "lesson_title"]
 OPTIONAL = ["course_description", "video_url", "html_content", "is_free", "lote_language", "chapter_no", "chapter_title",
-            "pdf_url", "course_at_a_glance", "lesson_notes", "duration_minutes"]
+            "pdf_url", "course_at_a_glance", "lesson_notes", "duration_minutes", "plans"]
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,118}$")
 LENGTHS = {"course_title": Course.__table__.c.title.type.length, "lesson_title": Lesson.__table__.c.title.type.length,
            "chapter_title": CourseChapter.__table__.c.title.type.length,
@@ -45,6 +45,7 @@ class C:
     at_a_glance: str = ""
     lessons: dict[int, L] = field(default_factory=OrderedDict)
     chapters: dict[int, str] = field(default_factory=dict)  # chapter number -> title
+    plans: list[str] | None = None  # the course's plans; None = keep what is set, [] = any paid plan
 
 
 def parse(db: Session, data: bytes) -> tuple[Report, list[C]]:
@@ -117,12 +118,17 @@ def parse(db: Session, data: bytes) -> tuple[Report, list[C]]:
             cleaned[col] = sanitize(row.get(col, ""))
             if row.get(col) and len(cleaned[col]) < len(row[col]) * 0.9:
                 report.warn(r, col, "Unsafe or unsupported HTML was removed")
+        try:
+            plans = parse_plans(db, row.get("plans", ""))
+        except ValueError as e:
+            report.error(r, "plans", str(e))
+            continue
         if key not in courses:
-            courses[key] = C(key=key, title=row["course_title"], description=row.get("course_description", ""), lote=lote,
+            courses[key] = C(plans=plans, key=key, title=row["course_title"], description=row.get("course_description", ""), lote=lote,
                              at_a_glance=cleaned["course_at_a_glance"])
             first_row[key] = row
         else:
-            for col in ("course_title", "course_description", "lote_language", "course_at_a_glance"):
+            for col in ("course_title", "course_description", "lote_language", "course_at_a_glance", "plans"):
                 if row.get(col) and row.get(col) != first_row[key].get(col):
                     report.error(r, col, f"Differs from row {first_row[key]['_row']} for the same course_key")
         if (key, number) in seen:
@@ -176,6 +182,8 @@ def commit(db: Session, courses: list[C], created_by=None) -> dict:
             counts["courses_updated"] += 1
         if c.at_a_glance:
             course.at_a_glance_html = c.at_a_glance
+        if c.plans is not None:
+            course.plan_keys = c.plans
         course.language_pair_id = pair_id
         chapter_ids = {}
         if c.chapters:

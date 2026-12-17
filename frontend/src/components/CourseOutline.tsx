@@ -10,7 +10,7 @@ import { formatDuration } from "@/lib/student";
 import { cx, inputClass } from "./ui";
 
 export type OutlineLesson = {
-  id: string; lesson_number: number; number: string; title: string; is_free: boolean; locked: boolean; completed: boolean; has_video: boolean;
+  id: string; lesson_number: number; number: string; title: string; is_free: boolean; locked: boolean; completed: boolean; has_video: boolean; plans?: string[];
   duration_minutes: number | null;
 };
 export type OutlineChapter = { id: string | null; number: number | null; title: string | null; duration_minutes: number | null; lessons: OutlineLesson[] };
@@ -63,7 +63,7 @@ export default function CourseOutline({ course, currentId, compact, firstOpenOnl
                   return (
                     <li key={l.id}>
                       <Link href={lessonHref(course.id, l)} aria-current={current ? "page" : undefined}
-                        title={l.locked ? "Choose a plan to unlock" : undefined}
+                        title={l.locked ? (l.plans?.length ? `Part of the ${l.plans.join(" or ")} plan` : "Choose a plan to unlock") : undefined}
                         className={cx("flex items-start gap-2.5 border-l-2 text-sm transition-colors",
                           compact ? "rounded-r-lg py-2 pr-3" : "py-2.5 pr-5",
                           heading ? (compact ? "pl-8" : "pl-11") : (compact ? "pl-3" : "pl-5"),
@@ -76,6 +76,7 @@ export default function CourseOutline({ course, currentId, compact, firstOpenOnl
                           {l.duration_minutes ? <span className="block text-xs font-normal text-slate-400">{formatDuration(l.duration_minutes)}</span> : null}</span>
                         {!compact && l.has_video && <PlayCircle className="mt-0.5 size-4 shrink-0 text-slate-300" />}
                         {!compact && l.is_free && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">Free</span>}
+                        {!compact && !l.is_free && (l.plans?.length ?? 0) > 0 && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">{l.plans!.join(" or ")}</span>}
                       </Link>
                     </li>
                   );

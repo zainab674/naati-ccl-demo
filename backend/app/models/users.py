@@ -27,12 +27,16 @@ class User(IdMixin, Base):
     # Set by a manual (teacher) grant with an end date: paid access stops at this time. Cleared when Stripe takes over.
     access_expires_at: Mapped[datetime | None] = mapped_column(nullable=True)
     enrolled_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # manual enrolment
+    # The plan the student's access comes from: set by Stripe (the plan paid for) or by staff when giving access by hand.
+    # None with active access = every plan's content (access given before plans existed, or "All plans").
+    plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
     # A student's teacher: set when a teacher enrols them, when they sign up through the teacher's join link, or by an
     # admin. Teachers see and manage only their own students, and their own courses are shown only to them.
     teacher_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     join_code: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)  # a teacher's join link
 
     preferred_language = relationship("Language")
+    plan = relationship("Plan", foreign_keys=[plan_id])
     teacher = relationship("User", remote_side="User.id", foreign_keys=[teacher_id])
 
     @property

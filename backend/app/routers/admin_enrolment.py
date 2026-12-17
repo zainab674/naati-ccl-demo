@@ -51,6 +51,7 @@ class CreateIn(BaseModel):
     note: str = Field(default="", max_length=2000)
     password: str | None = Field(default=None, min_length=MIN_PASSWORD, max_length=200)
     send_invite: bool = True
+    plan: str = Field(default="", max_length=60)  # a plan key; "" = all plans
     teacher_id: uuid.UUID | None = None  # admins only; a teacher's students are always their own
 
 
@@ -63,7 +64,7 @@ def create_student(body: CreateIn, cu: CurrentUser = Depends(require_staff), db:
         user = enrolment.create_student(db, NewStudent(
             first_name=body.first_name, last_name=body.last_name, email=body.email, language=_language(db, body.language),
             access=body.access, access_until=body.access_until, target_exam_date=body.target_exam_date, note=body.note,
-            password=body.password), cu.user, teacher)
+            password=body.password, plan=enrolment.find_plan(db, body.plan)), cu.user, teacher)
     except EnrolmentError as e:
         raise HTTPException(409 if "already exists" in str(e) else 400, str(e)) from e
     db.commit()
@@ -112,6 +113,7 @@ class AccessIn(BaseModel):
     access: str  # Active | Trial | None
     access_until: date | None = None
     note: str = Field(default="", max_length=2000)
+    plan: str = Field(default="", max_length=60)  # a plan key; "" = all plans
 
 
 @router.post("/students/{user_id}/access")
@@ -119,7 +121,8 @@ def set_access(user_id: uuid.UUID, body: AccessIn, cu: CurrentUser = Depends(req
                db: Session = Depends(get_db)):
     u = _student(db, user_id, cu)
     try:
-        enrolment.grant_access(db, u, body.access, body.access_until, cu.user, body.note)
+        enrolment.grant_access(db, u, body.access, body.access_until, cu.user, body.note,
+                               enrolment.find_plan(db, body.plan))
     except EnrolmentError as e:
         raise HTTPException(400, str(e)) from e
     db.commit()

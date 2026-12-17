@@ -7,7 +7,7 @@ import { Suspense, useEffect, useState } from "react";
 import LanguagePicker from "@/components/LanguagePicker";
 import { Badge, Button, Card, cx, ErrorNote, inputClass, LinkButton, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import type { DialogueItem, MockItem } from "@/lib/student";
+import { type DialogueItem, type MockItem, planText, unlockLabel } from "@/lib/student";
 
 type Mode = "dialogue" | "full";
 type Status = "not_started" | "in_progress" | "completed";
@@ -25,13 +25,13 @@ const MODES = [
 
 /** One row of Step 2: a dialogue or a mock test, whichever the mode shows. */
 type Activity = {
-  id: string; title: string; text: string; pills: string[]; difficulty: string; status: Status; locked: boolean; free: boolean;
+  id: string; title: string; text: string; pills: string[]; difficulty: string; status: Status; locked: boolean; free: boolean; plans: string[];
   inProgressId: string | null; lastAttemptId: string | null; best: string | null; body: { dialogue_id: string } | { mock_test_id: string };
 };
 
 const fromDialogue = (d: DialogueItem): Activity => ({
   id: d.id, title: d.title, text: d.description || "Practise one realistic CCL dialogue with feedback and review.",
-  pills: d.topic ? [d.topic, d.difficulty] : [d.difficulty], difficulty: d.difficulty, status: d.status, locked: d.locked, free: d.is_free,
+  pills: d.topic ? [d.topic, d.difficulty] : [d.difficulty], difficulty: d.difficulty, status: d.status, locked: d.locked, free: d.is_free, plans: d.plans ?? [],
   inProgressId: d.in_progress_id, lastAttemptId: d.last_attempt_id, best: d.best_score !== null ? `Best ${d.best_score}/${d.maximum_score}` : null,
   body: { dialogue_id: d.id },
 });
@@ -39,7 +39,7 @@ const fromDialogue = (d: DialogueItem): Activity => ({
 const fromMock = (m: MockItem): Activity => ({
   id: m.id, title: m.title, text: m.dialogues.map((d) => d.title).join(" and "),
   pills: [...new Set(m.dialogues.flatMap((d) => (d.topic ? [d.topic, d.difficulty] : [d.difficulty])))],
-  difficulty: [...new Set(m.dialogues.map((d) => d.difficulty))].join(" / "), status: m.status, locked: m.locked, free: m.is_free,
+  difficulty: [...new Set(m.dialogues.map((d) => d.difficulty))].join(" / "), status: m.status, locked: m.locked, free: m.is_free, plans: m.plans ?? [],
   inProgressId: m.in_progress_id, lastAttemptId: m.last_attempt_id, best: m.best_score !== null ? `Best ${m.best_score}/90` : null,
   body: { mock_test_id: m.id },
 });
@@ -137,7 +137,7 @@ function ActivityRow({ a, starting, onStart }: { a: Activity; starting: boolean;
     <article className="grid items-center gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[minmax(0,1fr)_7rem_7rem_11rem]">
       <div className="min-w-0">
         <h3 className="flex items-center gap-2 font-semibold">{a.title}{a.locked && <Lock className="size-4 shrink-0 text-slate-400" />}
-          {a.free && <Badge tone="brand">Free</Badge>}</h3>
+          {a.free && <Badge tone="brand">Free</Badge>}{a.plans.length > 0 && <Badge tone="violet">{planText(a.plans)}</Badge>}</h3>
         <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{a.text}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">{a.pills.map((p) => <Badge key={p}>{p}</Badge>)}</div>
       </div>
@@ -147,7 +147,7 @@ function ActivityRow({ a, starting, onStart }: { a: Activity; starting: boolean;
         {a.best && <div className="text-xs font-normal tabular-nums text-slate-500">{a.best}</div>}
       </div>
       <div className="flex flex-col gap-1.5">
-        {a.locked ? <LinkButton href="/pricing" variant="secondary">Unlock</LinkButton>
+        {a.locked ? <LinkButton href="/pricing" variant="secondary">{unlockLabel(a.plans)}</LinkButton>
           : a.inProgressId ? <LinkButton href={`/attempt/${a.inProgressId}`}><RotateCcw className="size-4" /> Continue</LinkButton>
           : a.status === "completed" && a.lastAttemptId ? <>
             <LinkButton href={`/results/${a.lastAttemptId}`}>Review Performance</LinkButton>

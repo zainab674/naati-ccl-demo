@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { AccessBadges } from "@/components/AccessPicker";
 import { Badge, Card, DifficultyBadge, ErrorNote, inputClass, LinkButton, PageHeader, Spinner } from "@/components/ui";
 import { statusTone } from "@/lib/admin";
 import { api, fetchLanguages, type Language } from "@/lib/api";
 
 type DialogueRow = {
-  id: string; key: string; title: string; topic: string | null; difficulty: string; status: string; is_free: boolean;
+  id: string; key: string; title: string; topic: string | null; difficulty: string; status: string; is_free: boolean; plan_keys: string[];
   version: number; segments: number; meaning_units: number; media_ready: number; media_failed: number;
   estimated_duration: number | null; language_name: string;
 };
@@ -67,7 +68,7 @@ export default function AdminDialogues() {
                   <td className="tabular-nums">{d.segments} / {d.meaning_units}</td>
                   <td>{d.media_failed > 0 ? <Badge tone="red">{d.media_failed} failed</Badge>
                     : <Badge tone={d.media_ready === d.segments ? "green" : "amber"}>{d.media_ready}/{d.segments} ready</Badge>}</td>
-                  <td className="space-x-1"><Badge tone={statusTone(d.status)}>{d.status}</Badge>{d.is_free && <Badge tone="brand">Free</Badge>}</td>
+                  <td className="space-x-1"><Badge tone={statusTone(d.status)}>{d.status}</Badge><AccessBadges value={d} /></td>
                 </tr>
               ))}
               {rows.length === 0 && <tr><td colSpan={6} className="px-5 py-6 text-slate-500">No dialogues yet. Import a CSV to add some.</td></tr>}

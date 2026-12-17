@@ -16,14 +16,14 @@ from ...models import (ContentStatus, Dialogue, Difficulty, Direction, MeaningUn
                        Topic)
 from ...settings import scoring_config
 from ..languages import english, get_or_create_pair, lotes_by_code
-from .common import MAX_NUMBER, Report, check_lengths, check_urls, parse_bool, read_csv, valid_url
+from .common import MAX_NUMBER, Report, check_lengths, check_urls, parse_bool, parse_plans, read_csv, valid_url
 
 REQUIRED = ["dialogue_key", "dialogue_title", "topic", "difficulty", "lote_language", "segment_no", "direction",
             "audio_url", "transcript", "mu_no", "meaning"]
 OPTIONAL = ["description", "instructions", "intro_audio_url", "speaker_label", "speaker_role", "waveform_url",
-            "reference_interpretation", "mu_weight", "is_free"]
+            "reference_interpretation", "mu_weight", "is_free", "plans"]
 DIALOGUE_FIELDS = ["dialogue_title", "topic", "difficulty", "lote_language", "description", "instructions",
-                   "intro_audio_url", "is_free"]
+                   "intro_audio_url", "is_free", "plans"]
 SEGMENT_FIELDS = ["direction", "speaker_label", "speaker_role", "audio_url", "waveform_url", "transcript"]
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,118}$")
 LENGTHS = {"dialogue_title": Dialogue.__table__.c.title.type.length, "topic": Topic.__table__.c.name.type.length,
@@ -65,6 +65,7 @@ class Dlg:
     instructions: str
     is_free: bool | None
     intro_audio_url: str | None = None  # None: the CSV has no intro_audio_url column (keep what is set)
+    plans: list[str] | None = None  # plan keys that unlock it; None = keep what is set, [] = any paid plan
     segments: dict[int, Seg] = field(default_factory=OrderedDict)
 
 
@@ -136,6 +137,11 @@ def parse(db: Session, data: bytes, check_remote: bool = True) -> tuple[Report, 
                 is_free = parse_bool(row["is_free"])
             except ValueError:
                 report.error(r, "is_free", "Use true/false")
+        plans = None
+        try:
+            plans = parse_plans(db, row.get("plans", ""))
+        except ValueError as e:
+            report.error(r, "plans", str(e))
         for col in ("audio_url", "waveform_url", "intro_audio_url"):
             if row.get(col):
                 if not valid_url(row[col]):
@@ -152,7 +158,7 @@ def parse(db: Session, data: bytes, check_remote: bool = True) -> tuple[Report, 
             dialogues[key] = Dlg(key=key, title=row["dialogue_title"], topic=row["topic"], difficulty=difficulty,
                                  lote_code=lote_code, description=row.get("description", ""),
                                  instructions=row.get("instructions", ""), is_free=is_free,
-                                 intro_audio_url=row.get("intro_audio_url"))
+                                 intro_audio_url=row.get("intro_audio_url"), plans=plans)
             first_dialogue_row[key] = row
             if row["topic"].lower() not in topics:
                 report.warn(r, "topic", f"New topic '{row['topic']}' will be created")
@@ -267,6 +273,8 @@ def commit(db: Session, dialogues: list[Dlg], created_by=None) -> dict:
              description=d.description, instructions=d.instructions)
         if d.is_free is not None:
             _set(dialogue, changes, is_free=d.is_free)
+        if d.plans is not None:
+            _set(dialogue, changes, plan_keys=d.plans)
         # Introduction audio (played before Segment 1): (re)process when the URL changed or never finished.
         if d.intro_audio_url is not None and dialogue.intro_source_url != d.intro_audio_url:
             dialogue.intro_source_url, dialogue.intro_audio_hash = d.intro_audio_url, ""

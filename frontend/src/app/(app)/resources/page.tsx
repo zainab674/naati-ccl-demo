@@ -8,6 +8,7 @@ import LanguagePicker from "@/components/LanguagePicker";
 import { Badge, Card, cx, ErrorNote, LinkButton, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { fileSize, RESOURCE_TYPES, type ResourceItem, TYPE_LABEL } from "@/lib/resources";
+import { planText, unlockLabel } from "@/lib/student";
 
 export default function Resources() {
   const [items, setItems] = useState<ResourceItem[] | null>(null);
@@ -46,14 +47,15 @@ export default function Resources() {
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-brand-600">{r.type}
-                    {r.locked && <Lock className="size-3.5 text-slate-400" />}{r.is_free && <Badge tone="brand">Free</Badge>}</div>
+                    {r.locked && <Lock className="size-3.5 text-slate-400" />}{r.is_free && <Badge tone="brand">Free</Badge>}
+                    {(r.plans?.length ?? 0) > 0 && <Badge tone="violet">{planText(r.plans)}</Badge>}</div>
                   <h3 className="mt-1 text-base font-semibold">{r.title}</h3>
                   {r.description && <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{r.description}</p>}
                   <div className="mt-1 text-xs text-slate-500">{r.language_name ?? "All languages"}{r.topic ? ` · ${r.topic}` : ""}
                     {!r.locked && r.has_file ? ` · ${r.file_name.split(".").pop()?.toUpperCase()} ${fileSize(r.file_size)}` : ""}</div>
                 </div>
                 <div className="col-start-2 sm:col-start-auto">
-                  <LinkButton variant="secondary" href={r.locked ? "/pricing" : `/resources/${r.id}`}>{r.locked ? "Unlock" : r.type === "Link" ? "Open Link" : "View Resource"}</LinkButton>
+                  <LinkButton variant="secondary" href={r.locked ? "/pricing" : `/resources/${r.id}`}>{r.locked ? unlockLabel(r.plans) : r.type === "Link" ? "Open Link" : "View Resource"}</LinkButton>
                 </div>
               </article>
             ))}

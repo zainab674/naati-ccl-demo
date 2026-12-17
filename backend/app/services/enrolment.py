@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import utcnow
-from ..models import Language, PasswordResetToken, Subscription, SubscriptionStatus, User, UserRole
+from ..models import Language, PasswordResetToken, Plan, Subscription, SubscriptionStatus, User, UserRole
 from ..security import hash_password, new_reset_token
 from ..settings import get_settings
 from . import languages
@@ -27,7 +27,7 @@ ACCESS_CHOICES = {"Active": SubscriptionStatus.ACTIVE, "Trial": SubscriptionStat
 GRANT_STATUS = {SubscriptionStatus.ACTIVE: "active", SubscriptionStatus.TRIAL: "trialing", SubscriptionStatus.INACTIVE: "revoked"}
 
 BULK_COLUMNS = ["first_name", "email"]
-BULK_OPTIONAL = ["last_name", "language", "access", "access_until", "target_exam_date", "note"]
+BULK_OPTIONAL = ["last_name", "language", "access", "access_until", "target_exam_date", "note", "plan"]
 BULK_LENGTHS = {"first_name": 100, "last_name": 100, "note": 2000}
 
 
@@ -66,8 +66,22 @@ def stripe_managed(db: Session, user: User) -> bool:
         Subscription.status.in_(("active", "trialing", "past_due", "unpaid", "incomplete")))))
 
 
-def grant_access(db: Session, user: User, access: str, until: date | None, by: User, note: str = "") -> Subscription:
-    """Set (or remove) a student's access by hand. Recorded as a manual Subscription row."""
+def find_plan(db: Session, key: str | None) -> Plan | None:
+    """A plan by key for access given by hand; "" / "all" / None = all plans (no plan recorded)."""
+    key = (key or "").strip().lower()
+    if key in ("", "all"):
+        return None
+    plan = db.scalar(select(Plan).where(Plan.key == key))
+    if not plan:
+        known = ", ".join(db.scalars(select(Plan.key).order_by(Plan.sort_order)))
+        raise EnrolmentError(f"Unknown plan '{key}' (use one of: {known}, or leave it empty for all plans)")
+    return plan
+
+
+def grant_access(db: Session, user: User, access: str, until: date | None, by: User, note: str = "",
+                 plan: Plan | None = None) -> Subscription:
+    """Set (or remove) a student's access by hand. Recorded as a manual Subscription row.
+    plan: whose content the access opens (plan-specific items); None = every plan's content."""
     if access not in ACCESS_CHOICES:
         raise EnrolmentError(f"Access must be one of {', '.join(ACCESS_CHOICES)}")
     status = ACCESS_CHOICES[access]
@@ -75,8 +89,10 @@ def grant_access(db: Session, user: User, access: str, until: date | None, by: U
     if expires and expires <= utcnow():
         raise EnrolmentError("The access end date must be today or later")
     user.subscription_status, user.access_expires_at = status, expires
+    if status != SubscriptionStatus.INACTIVE:
+        user.plan_id = plan.id if plan else None
     row = Subscription(user_id=user.id, source=MANUAL, status=GRANT_STATUS[status], current_period_end=expires,
-                       granted_by_id=by.id, note=note.strip()[:2000])
+                       granted_by_id=by.id, note=note.strip()[:2000], plan_id=plan.id if plan else None)
     db.add(row)
     return row
 
@@ -104,6 +120,7 @@ class NewStudent:
     target_exam_date: date | None = None
     note: str = ""
     password: str | None = None
+    plan: Plan | None = None
 
 
 def create_student(db: Session, spec: NewStudent, by: User, teacher: User | None = None) -> User:
@@ -119,7 +136,7 @@ def create_student(db: Session, spec: NewStudent, by: User, teacher: User | None
     db.add(user)
     db.flush()
     if spec.access != "None" or spec.note:
-        grant_access(db, user, spec.access, spec.access_until, by, spec.note)
+        grant_access(db, user, spec.access, spec.access_until, by, spec.note, spec.plan)
     return user
 
 
@@ -187,12 +204,17 @@ def parse_bulk(db: Session, data: bytes) -> tuple[list[NewStudent], Report]:
             errs.append(("target_exam_date", "Use YYYY-MM-DD or DD/MM/YYYY"))
         if until and end_of_day(until) <= utcnow():
             errs.append(("access_until", "Date is in the past"))
+        plan = None
+        try:
+            plan = find_plan(db, row.get("plan"))
+        except EnrolmentError as e:
+            errs.append(("plan", str(e)))
         for col, msg in errs:
             report.error(n, col, msg)
         if not errs:
             out.append(NewStudent(first_name=row["first_name"], last_name=row.get("last_name", ""), email=email,
                                   language=lang, access=access, access_until=until, target_exam_date=exam,
-                                  note=row.get("note", "")))
+                                  note=row.get("note", ""), plan=plan))
     report.summary = {"rows": len(rows), "to_create": len(out), "skipped_existing": skipped}
     return out, report
 

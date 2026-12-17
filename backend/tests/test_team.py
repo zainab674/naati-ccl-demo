@@ -12,7 +12,8 @@ from .test_security import admin_routes
 # admins only.
 TEACHER_PREFIXES = ("/api/admin/overview", "/api/admin/students", "/api/admin/attempts", "/api/admin/review",
                     "/api/admin/segment-attempts", "/api/admin/join-link", "/api/admin/courses", "/api/admin/lessons",
-                    "/api/admin/chapters", "/api/admin/sanitize-html")
+                    "/api/admin/chapters", "/api/admin/sanitize-html",
+                    "/api/admin/plan-options")  # plan names, for the access choice in the course and student editors
 
 
 def make_teacher(db, email="teacher@example.com"):

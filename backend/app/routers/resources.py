@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ..db import get_db
 from ..deps import CurrentUser, current_user, ensure_access, is_locked, require_admin
@@ -13,6 +13,7 @@ from ..models import ContentStatus, Resource, ResourceType, Topic
 from ..services import activity, content_images, languages, ratelimit
 from ..services import resources as svc
 from ..services.html import sanitize
+from ..services.plan_access import PlanNames, set_plan_keys
 from ..services.storage import get_storage
 from ..settings import get_settings
 
@@ -27,12 +28,13 @@ def _lang(r: Resource) -> dict:
 
 def summary(r: Resource, user=None) -> dict:
     out = {"id": str(r.id), "title": r.title, "description": r.description, "type": r.resource_type.value,
-           "topic": r.topic.name if r.topic else None, "is_free": r.is_free, **_lang(r),
+           "topic": r.topic.name if r.topic else None, "is_free": r.is_free, "plan_keys": r.plan_keys or [], **_lang(r),
            "has_file": bool(r.file_key), "file_name": r.file_name, "file_size": r.file_size,
            "content_type": r.content_type, "has_link": bool(r.external_url),
            "image_url": content_images.url(r, f"/api/resources/{r.id}/image")}
     if user is not None:
-        out["locked"] = is_locked(user, r.is_free)
+        out["locked"] = is_locked(user, r.is_free, r.plan_keys)
+        out["plans"] = PlanNames(object_session(r))(r.is_free, r.plan_keys) if r.plan_keys else []
     return out
 
 
@@ -74,7 +76,7 @@ def list_resources(type: str = "", language: str = "", cu: CurrentUser = Depends
 @router.get("/resources/{resource_id}")
 def get_resource(resource_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
     r = _published(db, resource_id)
-    ensure_access(cu.user, r.is_free)
+    ensure_access(cu.user, r.is_free, r.plan_keys)
     return {**summary(r, cu.user), "html_content": r.html_content, "external_url": r.external_url,  # sanitised on write
             "file_url": f"/api/resources/{r.id}/file" if r.file_key else None}
 
@@ -82,7 +84,7 @@ def get_resource(resource_id: uuid.UUID, cu: CurrentUser = Depends(current_user)
 @router.get("/resources/{resource_id}/file")
 def resource_file(resource_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
     r = _published(db, resource_id)
-    ensure_access(cu.user, r.is_free)
+    ensure_access(cu.user, r.is_free, r.plan_keys)
     ratelimit.enforce(f"resource-file:{cu.id}", 60)  # a person reading does not open 60 files a minute
     data = get_storage().get(r.file_key) if r.file_key else None
     if data is None:
@@ -115,6 +117,7 @@ class ResourceIn(BaseModel):
     topic: str | None = None     # topic name; None/"" = none
     status: ContentStatus | None = None
     is_free: bool | None = None
+    plan_keys: list[str] | None = None  # plans that unlock it when not free; [] = any paid plan
     sort_order: int | None = None
     external_url: str | None = Field(default=None, max_length=1000)
     html_content: str | None = None
@@ -135,6 +138,8 @@ def _apply(db: Session, r: Resource, body: ResourceIn) -> None:
     for name in ("title", "description", "is_free", "sort_order"):
         if name in fields and getattr(body, name) is not None:
             setattr(r, name, getattr(body, name))
+    if "plan_keys" in fields:
+        set_plan_keys(db, r, body.plan_keys)
     if "type" in fields and body.type:
         r.resource_type = body.type
     if "external_url" in fields:

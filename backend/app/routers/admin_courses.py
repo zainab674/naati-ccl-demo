@@ -9,10 +9,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
 from ..deps import CurrentUser, require_staff
-from ..models import ContentStatus, Course, CourseChapter, Lesson, LessonLink
+from ..models import ContentStatus, Course, CourseChapter, Lesson, LessonLink, Plan
 from ..services import courses as outline_svc
 from ..services import content_images, lesson_links, teachers
 from ..services.html import sanitize
+from ..services.plan_access import set_plan_keys
 from ..settings import get_settings
 from .admin_content import _lang, _pair
 
@@ -22,7 +23,8 @@ router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(re
 def lesson_dict(lesson: Lesson, number: str | None = None) -> dict:
     return {"id": str(lesson.id), "lesson_number": lesson.lesson_number, "title": lesson.title,
             "video_url": lesson.video_url, "html_content": lesson.html_content, "notes_html": lesson.notes_html,
-            "duration_minutes": lesson.duration_minutes, "is_free": lesson.is_free, "status": lesson.status.value,
+            "duration_minutes": lesson.duration_minutes, "is_free": lesson.is_free, "plan_keys": lesson.plan_keys or [],
+            "status": lesson.status.value,
             "chapter_id": str(lesson.chapter_id) if lesson.chapter_id else None,
             "number": number,
             "links": lesson_links.as_list(lesson, lambda x: f"/api/admin/lessons/{lesson.id}/links/{x.id}/file")}
@@ -31,7 +33,7 @@ def lesson_dict(lesson: Lesson, number: str | None = None) -> dict:
 def course_dict(c: Course, lessons: bool = False) -> dict:
     out = {"id": str(c.id), "key": c.key, "title": c.title, "description": c.description,
            "at_a_glance_html": c.at_a_glance_html, "status": c.status.value, "is_free": c.is_free,
-           "sort_order": c.sort_order, **_lang(c.language_pair),
+           "plan_keys": c.plan_keys or [], "sort_order": c.sort_order, **_lang(c.language_pair),
            "owner": {"id": str(c.owner.id), "name": c.owner.full_name} if c.owner else None,
            "image_url": content_images.url(c, f"/api/courses/{c.id}/image"),
            "banner_url": content_images.url(c, f"/api/courses/{c.id}/banner", "banner_key"),
@@ -89,6 +91,7 @@ class CourseIn(BaseModel):
     at_a_glance_html: str | None = None
     status: ContentStatus | None = None
     is_free: bool | None = None
+    plan_keys: list[str] | None = None  # plans that unlock it when not free; [] = any paid plan
     sort_order: int | None = None
     language: str | None = None  # LOTE code; None/"" = course for every language
 
@@ -110,6 +113,7 @@ def create_course(body: CourseIn, cu: CurrentUser = Depends(require_staff), db: 
                is_free=bool(body.is_free), sort_order=body.sort_order or 0,
                owner_id=cu.id if cu.user.is_teacher else None)
     _apply_course_language(db, c, body)
+    set_plan_keys(db, c, body.plan_keys)
     db.add(c)
     db.commit()
     return course_dict(c, lessons=True)
@@ -120,7 +124,9 @@ def update_course(course_id: uuid.UUID, body: CourseIn, cu: CurrentUser = Depend
                   db: Session = Depends(get_db)):
     c = _course(db, course_id, cu)
     _apply_course_language(db, c, body)
-    for field in body.model_fields_set - {"language"}:
+    if "plan_keys" in body.model_fields_set:
+        set_plan_keys(db, c, body.plan_keys)
+    for field in body.model_fields_set - {"language", "plan_keys"}:
         value = getattr(body, field)
         setattr(c, field, sanitize(value or "") if field == "at_a_glance_html" else value)
     db.commit()
@@ -182,6 +188,7 @@ class LessonIn(BaseModel):
     notes_html: str | None = None
     duration_minutes: int | None = Field(default=None, ge=1, le=6000)
     is_free: bool | None = None
+    plan_keys: list[str] | None = None  # plans that unlock it when not free; [] = any paid plan
     status: ContentStatus | None = None
 
 
@@ -197,7 +204,9 @@ def _apply_lesson(db: Session, lesson: Lesson, body: LessonIn) -> None:
         ch = db.get(CourseChapter, body.chapter_id)
         if not ch or ch.course_id != lesson.course_id:
             raise HTTPException(400, "That chapter belongs to another course")
-    for field in body.model_fields_set:
+    if "plan_keys" in body.model_fields_set:
+        set_plan_keys(db, lesson, body.plan_keys)
+    for field in body.model_fields_set - {"plan_keys"}:
         value = getattr(body, field)
         setattr(lesson, field, sanitize(value or "") if field in ("html_content", "notes_html") else value)
 
@@ -380,3 +389,10 @@ class HtmlIn(BaseModel):
 def sanitize_preview(body: HtmlIn):
     """Editor preview: exactly what will be stored and shown to students."""
     return {"html": sanitize(body.html)}
+
+
+@router.get("/plan-options")
+def plan_options(db: Session = Depends(get_db)):
+    """The plans an item's access can be limited to (for the access choice in every content editor; staff only)."""
+    return [{"key": p.key, "name": p.name, "active": p.active}
+            for p in db.scalars(select(Plan).order_by(Plan.sort_order, Plan.name))]

@@ -57,6 +57,8 @@ class Dialogue(IdMixin, Base):
     sort_order: Mapped[int] = mapped_column(default=0)
     version: Mapped[int] = mapped_column(default=1)
     is_free: Mapped[bool] = mapped_column(default=False)
+    # Plan keys (Plan.key) that unlock this when it is not free; [] = any paid plan. See deps.can_open.
+    plan_keys: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     # Introduction read before Segment 1 ("This dialogue is between ..."), played once at the start of Segment 1.
     # intro_media_status: "" = no introduction; else pending|processing|ready|failed, as for segments.
     intro_source_url: Mapped[str] = mapped_column(String(1000), default="", server_default="")
@@ -129,6 +131,8 @@ class MockTest(IdMixin, Base):
     language_pair_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("language_pairs.id"))
     status: Mapped[ContentStatus] = mapped_column(enum_col(ContentStatus), default=ContentStatus.DRAFT)
     is_free: Mapped[bool] = mapped_column(default=False)
+    # Plan keys (Plan.key) that unlock this when it is not free; [] = any paid plan. See deps.can_open.
+    plan_keys: Mapped[list] = mapped_column(JSON, default=list, server_default="[]")
     sort_order: Mapped[int] = mapped_column(default=0)
     settings: Mapped[dict] = mapped_column(JSON, default=dict)
 

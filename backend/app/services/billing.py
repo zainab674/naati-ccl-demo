@@ -154,9 +154,8 @@ def _user_for(db: Session, obj: dict) -> User | None:
 
 
 def _plan_for(db: Session, obj: dict) -> Plan | None:
-    key = (obj.get("metadata") or {}).get("plan_key")
-    if key:
-        return db.scalar(select(Plan).where(Plan.key == key))
+    """The plan from the price being paid, else from the checkout's metadata. The price comes first: when a student
+    switches plan in Stripe (e.g. Self-Study to Coaching) the subscription keeps its original metadata."""
     items = ((obj.get("items") or {}).get("data")) or (((obj.get("lines") or {}).get("data")) or [])
     for item in items:
         price = item.get("price") or (item.get("pricing") or {}).get("price_details") or {}
@@ -165,6 +164,9 @@ def _plan_for(db: Session, obj: dict) -> Plan | None:
             plan = db.scalar(select(Plan).where(Plan.stripe_price_id == price_id))
             if plan:
                 return plan
+    key = (obj.get("metadata") or {}).get("plan_key")
+    if key:
+        return db.scalar(select(Plan).where(Plan.key == key))
     return None
 
 
@@ -203,6 +205,8 @@ def _apply_subscription(db: Session, sub: dict, created: datetime | None, delete
     plan = _plan_for(db, sub)
     if plan:
         row.plan_id = plan.id
+        if not deleted:
+            user.plan_id = plan.id  # plan-specific content follows the plan paid for
     row.status = "canceled" if deleted else sub.get("status", row.status)
     row.current_period_end = _period_end(sub)
     row.cancel_at_period_end = bool(sub.get("cancel_at_period_end"))
@@ -244,6 +248,8 @@ def _on_checkout_completed(db: Session, session: dict, created: datetime | None 
     if session.get("payment_status") not in ("paid", "no_payment_required"):
         return  # async payment methods: wait for checkout.session.async_payment_succeeded
     plan = _plan_for(db, session)
+    if plan:
+        user.plan_id = plan.id
     if session.get("mode") == "payment":
         # One-off purchase: unlock now and record the payment (subscriptions are recorded from invoices).
         user.subscription_status, user.access_expires_at = SubscriptionStatus.ACTIVE, None

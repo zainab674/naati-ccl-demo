@@ -73,7 +73,7 @@ export default function LessonPage() {
     return error.locked ? (
       <Card className="mx-auto max-w-lg p-8 text-center">
         <Lock className="mx-auto size-8 text-slate-400" />
-        <h1 className="mt-3 text-lg font-semibold">This lesson is part of a paid plan</h1>
+        <h1 className="mt-3 text-lg font-semibold">{/part of the .* plan/i.test(error.msg) ? error.msg.replace(/ Upgrade to open it\.?$/, "") : "This lesson is part of a paid plan"}</h1>
         <Link href="/pricing" className="mt-4 inline-block text-sm font-medium text-brand-600 hover:underline">See plans</Link>
       </Card>
     ) : <ErrorNote>{error.msg}</ErrorNote>;

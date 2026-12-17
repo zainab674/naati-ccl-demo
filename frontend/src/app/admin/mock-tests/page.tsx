@@ -2,16 +2,17 @@
 
 import { useEffect, useState } from "react";
 
+import { AccessBadges, AccessPicker } from "@/components/AccessPicker";
 import { Badge, Button, Card, ErrorNote, Field, inputClass, Modal, PageHeader, Spinner } from "@/components/ui";
 import { statusTone } from "@/lib/admin";
 import { api } from "@/lib/api";
 
-type Mock = { id: string; key: string; title: string; status: string; is_free: boolean; sort_order: number;
+type Mock = { id: string; key: string; title: string; status: string; is_free: boolean; plan_keys: string[]; sort_order: number;
   dialogues: { id: string; title: string; status: string }[] };
 type DialogueOpt = { id: string; title: string; status: string };
-type Form = { id?: string; key: string; title: string; dialogue_ids: string[]; status: string; is_free: boolean; sort_order: number };
+type Form = { id?: string; key: string; title: string; dialogue_ids: string[]; status: string; is_free: boolean; plan_keys: string[]; sort_order: number };
 
-const EMPTY: Form = { key: "", title: "", dialogue_ids: ["", ""], status: "Draft", is_free: false, sort_order: 0 };
+const EMPTY: Form = { key: "", title: "", dialogue_ids: ["", ""], status: "Draft", is_free: false, plan_keys: [], sort_order: 0 };
 
 export default function AdminMockTests() {
   const [mocks, setMocks] = useState<Mock[] | null>(null);
@@ -49,11 +50,11 @@ export default function AdminMockTests() {
           {mocks.map((m) => (
             <Card key={m.id} className="p-5" onClick={() => {
               setError("");
-              setForm({ id: m.id, key: m.key, title: m.title, status: m.status, is_free: m.is_free, sort_order: m.sort_order, dialogue_ids: m.dialogues.map((d) => d.id) });
+              setForm({ id: m.id, key: m.key, title: m.title, status: m.status, is_free: m.is_free, plan_keys: m.plan_keys, sort_order: m.sort_order, dialogue_ids: m.dialogues.map((d) => d.id) });
             }}>
               <div className="flex items-start justify-between gap-3">
                 <div><div className="font-semibold">{m.title}</div><div className="font-mono text-xs text-slate-400">{m.key}</div></div>
-                <div className="space-x-1"><Badge tone={statusTone(m.status)}>{m.status}</Badge>{m.is_free && <Badge tone="brand">Free</Badge>}</div>
+                <div className="space-x-1"><Badge tone={statusTone(m.status)}>{m.status}</Badge><AccessBadges value={m} /></div>
               </div>
               <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
                 {m.dialogues.map((d) => <li key={d.id}>{d.title} {d.status !== "Published" && <Badge tone="amber">{d.status}</Badge>}</li>)}
@@ -85,7 +86,7 @@ export default function AdminMockTests() {
                 </select></label>
               <Field label="Sort order" type="number" value={form.sort_order} onChange={(e) => setForm({ ...form, sort_order: Number(e.target.value) })} />
             </div>
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_free} onChange={(e) => setForm({ ...form, is_free: e.target.checked })} className="accent-brand-600" /> Free mock test</label>
+            <AccessPicker value={form} onChange={(v) => setForm({ ...form, ...v })} />
             {error && <ErrorNote>{error}</ErrorNote>}
             <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setForm(null)}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></div>
           </div>

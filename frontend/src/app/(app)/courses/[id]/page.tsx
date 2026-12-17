@@ -22,7 +22,7 @@ export default function CourseOverview() {
   if (!c) return <Spinner />;
   const completed = c.lessons.filter((l) => l.completed).length;
   const next = c.lessons.find((l) => !l.completed) ?? c.lessons[0];
-  const action = courseAction({ id: c.id, lessons: c.lessons.length, completed, next_lesson: next ? { id: next.id, locked: next.locked } : null });
+  const action = courseAction({ id: c.id, lessons: c.lessons.length, completed, next_lesson: next ? { id: next.id, locked: next.locked } : null, plans: next?.plans });
   const percent = c.lessons.length ? Math.round((100 * completed) / c.lessons.length) : 0;
   return (
     <>

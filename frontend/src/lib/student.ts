@@ -3,12 +3,14 @@ import type { Announcement } from "@/components/AnnouncementCarousel";
 export type DialogueItem = {
   id: string; title: string; description: string; topic: string | null; difficulty: string; segments: number;
   estimated_duration: number | null; maximum_score: number; is_free: boolean; locked: boolean; language: string; language_name: string;
+  plans?: string[];
   status: "not_started" | "in_progress" | "completed"; best_score: number | null; in_progress_id: string | null; attempts: number;
   last_attempt_id: string | null;
 };
 
 export type MockItem = {
   id: string; title: string; is_free: boolean; locked: boolean; attempts: number; best_score: number | null; language_name: string;
+  plans?: string[];
   in_progress_id: string | null; dialogues: { title: string; topic: string | null; difficulty: string }[];
   status: "not_started" | "in_progress" | "completed"; last_attempt_id: string | null;
 };
@@ -30,8 +32,14 @@ export type Performance = {
 export type CourseRow = {
   id: string; title: string; description: string; lessons: number; completed: number; free_lessons: number; locked: boolean;
   image_url: string | null; next_lesson: { id: string; locked: boolean } | null; teacher?: string | null;
-  duration_minutes?: number | null;
+  duration_minutes?: number | null; plans?: string[];
 };
+
+/** The plans that open an item ([] = any paid plan), e.g. "Coaching" or "Self-Study or Coaching". */
+export const planText = (plans?: string[]) => (plans ?? []).join(" or ");
+
+/** The button on a locked item: "Upgrade to Coaching" when only some plans open it, else "Unlock". */
+export const unlockLabel = (plans?: string[]) => (plans?.length ? `Upgrade to ${planText(plans)}` : "Unlock");
 
 /** "45 min", "3 hours", "1 hr 30 min". */
 export function formatDuration(minutes: number) {
@@ -65,9 +73,9 @@ export function courseState(c: CourseRow) {
 }
 
 /** Start / Resume goes straight to the course content (the next lesson, with the course's lessons beside it). */
-export function courseAction(c: Pick<CourseRow, "id" | "lessons" | "completed" | "next_lesson">): { label: string; href: string } | null {
+export function courseAction(c: Pick<CourseRow, "id" | "lessons" | "completed" | "next_lesson"> & { plans?: string[] }): { label: string; href: string } | null {
   if (!c.next_lesson) return null;
-  if (c.next_lesson.locked) return { label: "Unlock", href: "/pricing" };
+  if (c.next_lesson.locked) return { label: unlockLabel(c.plans), href: "/pricing" };
   const label = !c.completed ? "Start Course" : c.completed >= c.lessons ? "Review Course" : "Resume Course";
   return { label, href: `/courses/${c.id}/lessons/${c.next_lesson.id}` };
 }

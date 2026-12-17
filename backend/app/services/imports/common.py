@@ -1,6 +1,7 @@
 """Shared CSV import helpers: parsing, a validation report, and reachability checks for URLs."""
 import csv
 import io
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
@@ -115,3 +116,16 @@ def check_urls(urls: set[str], workers: int = 8) -> dict[str, str | None]:
     urls = sorted(urls)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         return dict(zip(urls, pool.map(check_url, urls), strict=True))
+
+
+def parse_plans(db, value: str) -> list[str] | None:
+    """A "plans" cell: plan keys separated by | or ; (e.g. "coaching" or "self-study|coaching"). Empty = None (keep
+    what is set); "any" = [] (any paid plan). Unknown keys raise ValueError naming the known ones."""
+    from ..plan_access import clean_keys
+
+    v = (value or "").strip()
+    if not v:
+        return None
+    if v.lower() == "any":
+        return []
+    return clean_keys(db, re.split(r"[|;]", v))

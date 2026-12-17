@@ -7,16 +7,17 @@ import { useCallback, useEffect, useState } from "react";
 
 import HtmlEditor from "@/components/HtmlEditor";
 import ImageField from "@/components/ImageField";
+import { AccessBadges, AccessPicker } from "@/components/AccessPicker";
 import { Badge, Button, Card, cx, ErrorNote, Field, inputClass, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { statusTone } from "@/lib/admin";
 import { api, fetchLanguages, type Language } from "@/lib/api";
 import { fileSize } from "@/lib/resources";
 
-type Lesson = { id: string; lesson_number: number; title: string; video_url: string; html_content: string; notes_html: string; duration_minutes: number | null; is_free: boolean; status: string;
+type Lesson = { id: string; lesson_number: number; title: string; video_url: string; html_content: string; notes_html: string; duration_minutes: number | null; is_free: boolean; plan_keys: string[]; status: string;
   chapter_id: string | null; number: string | null; links: LessonLink[] };
 type LessonLink = { id: string; kind: "file" | "url"; label: string; title: string; url: string; file_name: string | null; size: number | null };
 type Chapter = { id: string; number: number; title: string };
-type Course = { id: string; image_url: string | null; banner_url: string | null; key: string; title: string; description: string; at_a_glance_html: string; status: string; is_free: boolean; sort_order: number; language: string | null; chapters: Chapter[]; lessons: Lesson[] };
+type Course = { id: string; image_url: string | null; banner_url: string | null; key: string; title: string; description: string; at_a_glance_html: string; status: string; is_free: boolean; plan_keys: string[]; sort_order: number; language: string | null; chapters: Chapter[]; lessons: Lesson[] };
 
 // The six boxes from the client's Round 1 mockup, as a starting point for staff to edit per course.
 const GLANCE_STARTER = `<ul>
@@ -32,7 +33,7 @@ const GLANCE_STARTER = `<ul>
 export default function CourseEditor() {
   const { id } = useParams<{ id: string }>();
   const [c, setC] = useState<Course | null>(null);
-  const [form, setForm] = useState({ title: "", description: "", at_a_glance_html: "", sort_order: 0, language: "" });
+  const [form, setForm] = useState({ title: "", description: "", at_a_glance_html: "", sort_order: 0, language: "", is_free: false, plan_keys: [] as string[] });
   const [languages, setLanguages] = useState<Language[]>([]);
   useEffect(() => { fetchLanguages().then(setLanguages).catch(() => {}); }, []);
   const [selected, setSelected] = useState<string | null>(null);
@@ -40,7 +41,7 @@ export default function CourseEditor() {
 
   const apply = useCallback((x: Course) => {
     setC(x);
-    setForm({ title: x.title, description: x.description, at_a_glance_html: x.at_a_glance_html, sort_order: x.sort_order, language: x.language ?? "" });
+    setForm({ title: x.title, description: x.description, at_a_glance_html: x.at_a_glance_html, sort_order: x.sort_order, language: x.language ?? "", is_free: x.is_free, plan_keys: x.plan_keys });
   }, []);
   const load = useCallback(() => api<Course>(`/admin/courses/${id}`).then(apply), [id, apply]);
   useEffect(() => {
@@ -119,6 +120,10 @@ export default function CourseEditor() {
           <ImageField<Course> label="Course banner" url={c.banner_url} apiPath={`/admin/courses/${id}/banner`}
             hint="Shown across the top of the Course Overview page. Recommended: landscape, 1920 × 600 px (about 3:1); keep the middle clear, the edges may be cropped on phones. PNG, JPEG or WebP, up to 4 MB." onSaved={apply} />
         </div>
+        <div className="sm:col-span-2">
+          <AccessPicker value={form} onChange={(v) => setForm((x) => ({ ...x, ...v }))} freeLabel="Free: every lesson is free"
+            note="Applies to every lesson. A lesson can be made free on its own, or limited further to some of these plans." />
+        </div>
         <div className="sm:col-span-2 flex justify-end"><Button onClick={() => patchCourse({ ...form, language: form.language || null })}>Save course</Button></div>
       </Card>
 
@@ -145,7 +150,7 @@ export default function CourseEditor() {
                     <li key={l.id} className={cx("group flex items-center hover:bg-slate-50", selected === l.id && "bg-brand-50")}>
                       <button onClick={() => setSelected(l.id)} className="flex min-w-0 flex-1 items-center justify-between gap-2 py-3 pl-4 pr-1 text-left text-sm">
                         <span className="min-w-0 truncate">{l.title}</span>
-                        <span className="shrink-0 space-x-1">{l.is_free && <Badge tone="brand">Free</Badge>}{l.status !== "Published" && <Badge tone={statusTone(l.status)}>{l.status}</Badge>}</span>
+                        <span className="shrink-0 space-x-1"><AccessBadges value={l} />{l.status !== "Published" && <Badge tone={statusTone(l.status)}>{l.status}</Badge>}</span>
                       </button>
                       <button title="Delete lesson" aria-label={`Delete lesson ${l.title}`} onClick={() => deleteLesson(l)}
                         className="mr-2 shrink-0 rounded p-1 text-slate-400 hover:bg-white hover:text-rose-600"><Trash2 className="size-3.5" /></button>
@@ -267,8 +272,9 @@ function LessonEditor({ lesson, chapters, onSaved, onDeleted }: { lesson: Lesson
       <HtmlEditor label="Lesson text (HTML)" value={f.html_content} onChange={(html_content) => setF((x) => ({ ...x, html_content }))} heightClass="h-72" />
       <HtmlEditor label="Notes (shown to students under the lesson text)" value={f.notes_html} onChange={(notes_html) => setF((x) => ({ ...x, notes_html }))} />
       <LessonLinks lesson={lesson} onSaved={onSaved} />
+      <AccessPicker value={f} onChange={(v) => setF({ ...f, ...v })} freeLabel="Free lesson: any signed-in student, no plan needed"
+        note="The course's own plan choice also applies: a lesson in a Coaching-only course stays Coaching-only unless it is free." />
       <div className="flex flex-wrap items-center gap-6 text-sm">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={f.is_free} onChange={(e) => setF({ ...f, is_free: e.target.checked })} className="accent-brand-600" /> Free lesson</label>
         <label className="flex items-center gap-2">Status
           <select className={cx(inputClass, "mt-0 w-36")} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
             <option>Draft</option><option>Published</option><option>Archived</option>

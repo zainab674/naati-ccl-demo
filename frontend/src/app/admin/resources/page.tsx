@@ -4,6 +4,7 @@ import { Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ImageField from "@/components/ImageField";
+import { AccessBadges, AccessPicker } from "@/components/AccessPicker";
 import { Badge, Button, Card, cx, ErrorNote, Field, inputClass, Modal, PageHeader, Spinner } from "@/components/ui";
 import { statusTone } from "@/lib/admin";
 import { api, fetchLanguages, fmtDate, type Language } from "@/lib/api";
@@ -12,9 +13,9 @@ import { fileSize, RESOURCE_TYPES, type ResourceItem, type ResourceType } from "
 type AdminResource = ResourceItem & { key: string; status: string; sort_order: number; external_url: string; html_content: string;
   updated_at: string; problems: string[] };
 type Form = { id?: string; key: string; title: string; description: string; type: ResourceType; language: string; topic: string;
-  is_free: boolean; sort_order: number; external_url: string; html_content: string };
+  is_free: boolean; plan_keys: string[]; sort_order: number; external_url: string; html_content: string };
 
-const EMPTY: Form = { key: "", title: "", description: "", type: "Ebook", language: "", topic: "", is_free: false, sort_order: 0,
+const EMPTY: Form = { key: "", title: "", description: "", type: "Ebook", language: "", topic: "", is_free: false, plan_keys: [], sort_order: 0,
   external_url: "", html_content: "" };
 
 const HELP: Record<ResourceType, string> = {
@@ -43,7 +44,7 @@ export default function AdminResources() {
     setError("");
     setCurrent(r ?? null);
     setForm(r ? { id: r.id, key: r.key, title: r.title, description: r.description, type: r.type, language: r.language ?? "",
-      topic: r.topic ?? "", is_free: r.is_free, sort_order: r.sort_order, external_url: r.external_url, html_content: r.html_content } : EMPTY);
+      topic: r.topic ?? "", is_free: r.is_free, plan_keys: r.plan_keys ?? [], sort_order: r.sort_order, external_url: r.external_url, html_content: r.html_content } : EMPTY);
   };
 
   const save = async (status?: string) => {
@@ -99,7 +100,7 @@ export default function AdminResources() {
                   <td>{r.type}</td>
                   <td>{r.language_name ?? "All"}</td>
                   <td className="text-slate-600">{r.has_file ? `${r.file_name} (${fileSize(r.file_size)})` : r.has_link ? "Link" : r.html_content ? "Article text" : <Badge tone="amber">No content</Badge>}</td>
-                  <td className="space-x-1"><Badge tone={statusTone(r.status)}>{r.status}</Badge>{r.is_free && <Badge tone="brand">Free</Badge>}</td>
+                  <td className="space-x-1"><Badge tone={statusTone(r.status)}>{r.status}</Badge><AccessBadges value={{ is_free: r.is_free, plan_keys: r.plan_keys ?? [] }} /></td>
                   <td>{fmtDate(r.updated_at)}</td>
                 </tr>
               ))}
@@ -138,7 +139,7 @@ export default function AdminResources() {
               onChange={(e) => setForm({ ...form, external_url: e.target.value })} />}
             {form.type === "Article" && <label className="block"><span className="text-sm font-medium text-slate-700">Article (HTML; unsafe tags are removed)</span>
               <textarea dir="auto" className={cx(inputClass, "h-48 py-2 font-mono text-xs")} value={form.html_content} onChange={(e) => setForm({ ...form, html_content: e.target.value })} /></label>}
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.is_free} onChange={(e) => setForm({ ...form, is_free: e.target.checked })} className="accent-brand-600" /> Free for every signed-in student</label>
+            <AccessPicker value={form} onChange={(v) => setForm({ ...form, ...v })} />
 
             {current && form.type !== "Article" && form.type !== "Link" && (
               <div className="rounded-lg bg-slate-50 p-4 text-sm">

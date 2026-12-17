@@ -7,7 +7,7 @@ import CoverImage from "@/components/CoverImage";
 import LanguagePicker from "@/components/LanguagePicker";
 import { Badge, Card, ErrorNote, LinkButton, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { courseAction, courseState, formatDuration, type CourseRow } from "@/lib/student";
+import { courseAction, courseState, formatDuration, planText, type CourseRow } from "@/lib/student";
 
 export default function CoursesPage() {
   const [rows, setRows] = useState<CourseRow[] | null>(null);
@@ -35,7 +35,8 @@ export default function CoursesPage() {
                 <div className="flex min-w-0 flex-col gap-2.5 p-5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold uppercase tracking-wide text-brand-600">{c.teacher ? `From ${c.teacher}` : courseState(c)}</span>
-                    {c.locked ? <Lock className="size-4 text-slate-400" /> : c.lessons > 0 && c.free_lessons === c.lessons ? <Badge tone="brand">Free</Badge> : null}
+                    <span className="flex items-center gap-1.5">{(c.plans?.length ?? 0) > 0 && <Badge tone="violet">{planText(c.plans)}</Badge>}
+                      {c.locked ? <Lock className="size-4 text-slate-400" /> : c.lessons > 0 && c.free_lessons === c.lessons ? <Badge tone="brand">Free</Badge> : null}</span>
                   </div>
                   <h2 className="text-lg font-semibold">{c.title}</h2>
                   {c.description && <p className="line-clamp-3 text-sm text-slate-600">{c.description}</p>}

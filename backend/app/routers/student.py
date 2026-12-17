@@ -19,6 +19,7 @@ from ..services import languages, performance, protection, ratelimit
 from ..services import score_visibility as gate
 from . import announcements
 from .courses import courses as course_list
+from ..services.plan_access import PlanNames
 from ..services.storage import get_storage
 from ..settings import ccl_config, get_settings, scoring_config
 
@@ -109,6 +110,7 @@ def dialogues(topic: str = "", difficulty: str = "", language: str = "", cu: Cur
     if difficulty:
         query = query.where(Dialogue.difficulty == difficulty)
     progress = _dialogue_progress(db, cu.id)
+    names = PlanNames(db)
     out = []
     for d in db.scalars(query):
         p = progress.get(d.id, {"status": "not_started", "best_score": None, "in_progress_id": None, "attempts": 0,
@@ -117,13 +119,15 @@ def dialogues(topic: str = "", difficulty: str = "", language: str = "", cu: Cur
                     "topic": d.topic.name if d.topic else None, "difficulty": d.difficulty.value,
                     "language": d.language_pair.lote.code, "language_name": d.language_pair.lote.name,
                     "segments": sum(1 for s in d.segments if s.active), "estimated_duration": d.estimated_duration,
-                    "maximum_score": d.maximum_score, "is_free": d.is_free, "locked": is_locked(cu.user, d.is_free), **p})
+                    "maximum_score": d.maximum_score, "is_free": d.is_free, "plans": names(d.is_free, d.plan_keys),
+                    "locked": is_locked(cu.user, d.is_free, d.plan_keys), **p})
     return out
 
 
 @router.get("/mock-tests")
 def mock_tests(language: str = "", cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
     out = []
+    names = PlanNames(db)
     query = select(MockTest).where(MockTest.status == ContentStatus.PUBLISHED).order_by(MockTest.sort_order)
     pair = _pair_filter(db, cu, language)
     if pair:
@@ -138,7 +142,8 @@ def mock_tests(language: str = "", cu: CurrentUser = Depends(current_user), db: 
         best = None
         if gate.is_validated(lote.code):
             best = max((a.total_score for a in attempts if a.total_score is not None), default=None)
-        out.append({"id": str(m.id), "title": m.title, "is_free": m.is_free, "locked": is_locked(cu.user, m.is_free),
+        out.append({"id": str(m.id), "title": m.title, "is_free": m.is_free, "plans": names(m.is_free, m.plan_keys),
+                    "locked": is_locked(cu.user, m.is_free, m.plan_keys),
                     "language": lote.code, "language_name": lote.name,
                     "dialogues": [{"title": md.dialogue.title, "topic": md.dialogue.topic.name if md.dialogue.topic else None,
                                    "difficulty": md.dialogue.difficulty.value} for md in m.dialogues],
@@ -216,13 +221,13 @@ def start(body: StartIn, cu: CurrentUser = Depends(current_user), db: Session = 
         d = db.get(Dialogue, body.dialogue_id)
         if not d or d.status != ContentStatus.PUBLISHED:
             raise HTTPException(404, "Dialogue not found")
-        ensure_access(cu.user, d.is_free)
+        ensure_access(cu.user, d.is_free, d.plan_keys)
         ref = svc.start_practice(db, cu.user, d)
     else:
         m = db.get(MockTest, body.mock_test_id)
         if not m or m.status != ContentStatus.PUBLISHED:
             raise HTTPException(404, "Mock test not found")
-        ensure_access(cu.user, m.is_free)
+        ensure_access(cu.user, m.is_free, m.plan_keys)
         ref = svc.start_mock(db, cu.user, m)
     return {"id": str(ref.id), "kind": ref.kind}
 
