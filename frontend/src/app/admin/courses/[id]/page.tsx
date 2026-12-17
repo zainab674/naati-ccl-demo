@@ -20,6 +20,30 @@ type Chapter = { id: string; number: number; title: string };
 type Course = { id: string; image_url: string | null; banner_url: string | null; key: string; title: string; description: string; at_a_glance_html: string; status: string; is_free: boolean; plan_keys: string[]; sort_order: number; language: string | null; chapters: Chapter[]; lessons: Lesson[] };
 
 // The six boxes from the client's Round 1 mockup, as a starting point for staff to edit per course.
+/** The course fields the top form edits, as saved: the form is "changed" when it differs from these. */
+const courseFields = (x: Course) => ({ title: x.title, description: x.description, at_a_glance_html: x.at_a_glance_html, sort_order: x.sort_order,
+  language: x.language ?? "", is_free: x.is_free, plan_keys: x.plan_keys });
+/** The lesson fields the lesson editor saves (links are saved on their own). */
+const lessonFields = ({ lesson_number, title, chapter_id, video_url, duration_minutes, html_content, notes_html, is_free, plan_keys, status }: Lesson) =>
+  ({ lesson_number, title, chapter_id, video_url, duration_minutes, html_content, notes_html, is_free, plan_keys, status });
+const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Asks before closing or reloading the tab while there are unsaved changes. */
+function useLeaveWarning(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+}
+
+/** Next to a Save button: says whether there is anything to save. */
+function SaveState({ dirty, saved }: { dirty: boolean; saved: boolean }) {
+  if (dirty) return <span className="text-sm text-amber-700">Unsaved changes</span>;
+  return saved ? <span className="text-sm text-emerald-700">All changes saved</span> : <span className="text-sm text-slate-400">No changes</span>;
+}
+
 const GLANCE_STARTER = `<ul>
   <li><strong>Self-paced</strong> Learn on your schedule</li>
   <li><strong>Structured lessons</strong> Step-by-step instruction</li>
@@ -34,6 +58,8 @@ export default function CourseEditor() {
   const { id } = useParams<{ id: string }>();
   const [c, setC] = useState<Course | null>(null);
   const [form, setForm] = useState({ title: "", description: "", at_a_glance_html: "", sort_order: 0, language: "", is_free: false, plan_keys: [] as string[] });
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [languages, setLanguages] = useState<Language[]>([]);
   useEffect(() => { fetchLanguages().then(setLanguages).catch(() => {}); }, []);
   const [selected, setSelected] = useState<string | null>(null);
@@ -41,9 +67,10 @@ export default function CourseEditor() {
 
   const apply = useCallback((x: Course) => {
     setC(x);
-    setForm({ title: x.title, description: x.description, at_a_glance_html: x.at_a_glance_html, sort_order: x.sort_order, language: x.language ?? "", is_free: x.is_free, plan_keys: x.plan_keys });
+    setForm(courseFields(x));
   }, []);
-  const load = useCallback(() => api<Course>(`/admin/courses/${id}`).then(apply), [id, apply]);
+  // Reloads lessons/chapters/images only: unsaved edits in the course form above are kept.
+  const load = useCallback(() => api<Course>(`/admin/courses/${id}`).then(setC), [id]);
   useEffect(() => {
     api<Course>(`/admin/courses/${id}`).then(apply).catch((e) => setMsg({ err: e.message }));
   }, [id, apply]);
@@ -52,6 +79,18 @@ export default function CourseEditor() {
     setMsg({});
     try { setC(await api<Course>(`/admin/courses/${id}`, { method: "PATCH", json: patch })); setMsg({ ok: "Saved." }); }
     catch (e) { setMsg({ err: (e as Error).message }); }
+  };
+
+  const dirty = !!c && !same(form, courseFields(c));
+  useLeaveWarning(dirty);
+
+  /** Saves the top form, then shows what the server kept (e.g. sanitised HTML), so nothing is left "changed". */
+  const saveCourse = async () => {
+    setSaving(true);
+    setMsg({});
+    try { apply(await api<Course>(`/admin/courses/${id}`, { method: "PATCH", json: { ...form, language: form.language || null } })); setSaved(true); }
+    catch (e) { setMsg({ err: (e as Error).message }); }
+    setSaving(false);
   };
 
   const addLesson = async (chapterId: string | null = null) => {
@@ -90,7 +129,7 @@ export default function CourseEditor() {
   const lesson = c.lessons.find((l) => l.id === selected);
   return (
     <>
-      <PageHeader title={c.title} subtitle={<><span className="font-mono">{c.key}</span> · <Link href="/admin/courses" className="text-brand-600 hover:underline">All courses</Link></>}
+      <PageHeader back="/admin/courses" title={c.title} subtitle={<><span className="font-mono">{c.key}</span> · <Link href="/admin/courses" className="text-brand-600 hover:underline">All courses</Link></>}
         actions={<div className="flex items-center gap-2"><Badge tone={statusTone(c.status)}>{c.status}</Badge>
           {c.status !== "Published" ? <Button size="sm" onClick={() => patchCourse({ status: "Published" })}>Publish</Button>
             : <Button size="sm" variant="secondary" onClick={() => patchCourse({ status: "Archived" })}>Hide</Button>}</div>} />
@@ -116,15 +155,19 @@ export default function CourseEditor() {
         </div>
         <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
           <ImageField<Course> label="Course thumbnail" url={c.image_url} apiPath={`/admin/courses/${id}/image`}
-            hint="Shown on the course card in the course list. Recommended: portrait, 900 × 1200 px (3:4). PNG, JPEG or WebP, up to 4 MB." onSaved={apply} />
+            hint="Shown on the course card in the course list. Recommended: portrait, 900 × 1200 px (3:4). PNG, JPEG or WebP, up to 4 MB." onSaved={setC} />
           <ImageField<Course> label="Course banner" url={c.banner_url} apiPath={`/admin/courses/${id}/banner`}
-            hint="Shown across the top of the Course Overview page. Recommended: landscape, 1920 × 600 px (about 3:1); keep the middle clear, the edges may be cropped on phones. PNG, JPEG or WebP, up to 4 MB." onSaved={apply} />
+            hint="Shown across the top of the Course Overview page. Recommended: landscape, 1920 × 600 px (about 3:1); keep the middle clear, the edges may be cropped on phones. PNG, JPEG or WebP, up to 4 MB." onSaved={setC} />
         </div>
         <div className="sm:col-span-2">
           <AccessPicker value={form} onChange={(v) => setForm((x) => ({ ...x, ...v }))} freeLabel="Free: every lesson is free"
             note="Applies to every lesson. A lesson can be made free on its own, or limited further to some of these plans." />
         </div>
-        <div className="sm:col-span-2 flex justify-end"><Button onClick={() => patchCourse({ ...form, language: form.language || null })}>Save course</Button></div>
+        <div className="flex items-center justify-end gap-3 sm:col-span-2">
+          <SaveState dirty={dirty} saved={saved} />
+          {dirty && <Button variant="ghost" onClick={() => setForm(courseFields(c))} disabled={saving}>Discard</Button>}
+          <Button onClick={saveCourse} loading={saving} disabled={!dirty}>Save course</Button>
+        </div>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
@@ -230,15 +273,20 @@ function LessonLinks({ lesson, onSaved }: { lesson: Lesson; onSaved: () => void 
 
 function LessonEditor({ lesson, chapters, onSaved, onDeleted }: { lesson: Lesson; chapters: Chapter[]; onSaved: () => void; onDeleted: (c: Course) => void }) {
   const [f, setF] = useState(lesson);
+  const [base, setBase] = useState(lesson);  // the lesson as last saved
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [busy, setBusy] = useState(false);
+  const dirty = !same(lessonFields(f), lessonFields(base));
+  useLeaveWarning(dirty);
 
   const save = async () => {
     setBusy(true);
     setMsg({});
     try {
       const { id, number: _display, links: _links, ...body } = f;  // eslint-disable-line @typescript-eslint/no-unused-vars
-      await api(`/admin/lessons/${id}`, { method: "PATCH", json: body });
+      const next = { ...f, ...(await api<Partial<Lesson>>(`/admin/lessons/${id}`, { method: "PATCH", json: body })) };
+      setF(next);
+      setBase(next);
       setMsg({ ok: "Lesson saved." });
       onSaved();
     } catch (e) { setMsg({ err: (e as Error).message }); }
@@ -280,10 +328,11 @@ function LessonEditor({ lesson, chapters, onSaved, onDeleted }: { lesson: Lesson
             <option>Draft</option><option>Published</option><option>Archived</option>
           </select></label>
       </div>
-      {msg.ok && <SuccessNote>{msg.ok}</SuccessNote>}
       {msg.err && <ErrorNote>{msg.err}</ErrorNote>}
       <div className="flex items-center justify-between gap-3"><Button variant="ghost" onClick={remove} disabled={busy} className="text-rose-600"><Trash2 className="size-4" /> Delete lesson</Button>
-        <Button onClick={save} loading={busy}>Save lesson</Button></div>
+        <div className="flex items-center gap-3"><SaveState dirty={dirty} saved={!!msg.ok} />
+          {dirty && <Button variant="ghost" onClick={() => setF(base)} disabled={busy}>Discard</Button>}
+          <Button onClick={save} loading={busy} disabled={!dirty}>Save lesson</Button></div></div>
     </Card>
   );
 }

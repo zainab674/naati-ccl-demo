@@ -97,6 +97,16 @@ def test_waveform_preview(admin_client, db):
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
 
 
+def test_admin_audio_preview(admin_client, db):
+    seg = make_dialogue(db, segments=1).segments[0]
+    base = f"/api/admin/segments/{seg.id}/audio"
+    r = admin_client.get(f"{base}/index.m3u8")
+    assert r.status_code == 200 and "__KEY_URI__" not in r.text and "s000.ts" in r.text
+    assert admin_client.get(f"{base}/key").content == b"0123456789abcdef"
+    assert admin_client.get(f"{base}/s000.ts").status_code == 200
+    assert admin_client.get(f"{base}/enc.key").status_code == 404
+
+
 def test_suggest_meaning_units_mock(admin_client, db):
     d = make_dialogue(db, segments=1)
     d.segments[0].transcript = "Your appointment is on Tuesday at 10:30 in the morning."
@@ -116,3 +126,48 @@ def test_strict_schema_inlines_refs():
     s = strict_schema(Suggestion.model_json_schema())
     item = s["properties"]["meaning_units"]["items"]
     assert "$defs" not in s and item["additionalProperties"] is False and item["required"] == ["meaning", "reference_interpretation"]
+
+
+def test_delete_dialogue(admin_client, db):
+    from app.models import DialogueAttempt, User
+    from .factories import make_mock
+
+    spare_id = make_dialogue(db, key="spare").id
+    r = admin_client.delete(f"/api/admin/dialogues/{spare_id}")
+    assert r.status_code == 200
+    db.expire_all()
+    assert db.get(Dialogue, spare_id) is None and db.query(MeaningUnit).count() == 0
+
+    # Used in a mock test: refused
+    in_mock = make_dialogue(db, key="in-mock")
+    make_mock(db, [in_mock])
+    r = admin_client.delete(f"/api/admin/dialogues/{in_mock.id}")
+    assert r.status_code == 409 and "mock test" in r.json()["detail"]
+
+    # Attempted by a student: refused, hide it instead
+    tried = make_dialogue(db, key="tried")
+    user = db.scalars(select(User)).first()
+    db.add(DialogueAttempt(user_id=user.id, dialogue_id=tried.id, language_pair_id=tried.language_pair_id))
+    db.commit()
+    r = admin_client.delete(f"/api/admin/dialogues/{tried.id}")
+    assert r.status_code == 409 and "Hide it instead" in r.json()["detail"]
+
+
+def test_delete_mock_test(admin_client, db):
+    from app.models import MockTest, MockTestAttempt, User
+    from .factories import make_mock
+
+    a, b = make_dialogue(db, key="a"), make_dialogue(db, key="b")
+    unused_id, a_id = make_mock(db, [a, b], key="unused").id, a.id
+    r = admin_client.delete(f"/api/admin/mock-tests/{unused_id}")
+    assert r.status_code == 204
+    db.expire_all()
+    assert db.get(MockTest, unused_id) is None and db.get(Dialogue, a_id) is not None  # dialogues are kept
+
+    # Sat by a student: refused, archive it instead
+    sat = make_mock(db, [a, b], key="sat")
+    user = db.scalars(select(User)).first()
+    db.add(MockTestAttempt(user_id=user.id, mock_test_id=sat.id))
+    db.commit()
+    r = admin_client.delete(f"/api/admin/mock-tests/{sat.id}")
+    assert r.status_code == 409 and "Archived" in r.json()["detail"]

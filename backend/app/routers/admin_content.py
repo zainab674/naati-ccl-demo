@@ -1,4 +1,5 @@
 """Admin content management: dialogues (segments, meaning units) and mock tests. Courses: admin_courses.py."""
+import re
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,12 +11,12 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import require_admin
 from ..jobs import enqueue
-from ..models import (ContentStatus, Dialogue, Difficulty, LanguagePair, MeaningUnit, MockTest,
-                      MockTestDialogue, Segment, Topic)
+from ..models import (ContentStatus, Dialogue, DialogueAttempt, Difficulty, LanguagePair, MeaningUnit, MockTest,
+                      MockTestAttempt, MockTestDialogue, Segment, Topic)
 from ..services import languages, media_ingest
 from ..services.imports.common import valid_url
 from ..services.plan_access import set_plan_keys
-from ..services.storage import get_storage
+from ..services.storage import delete_after_commit, get_storage
 from ..settings import ccl_config, scoring_config
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -141,6 +142,30 @@ def update_dialogue(dialogue_id: uuid.UUID, body: DialogueIn, db: Session = Depe
             media_ingest.enqueue_intro(db, d)
     db.commit()
     return get_dialogue(dialogue_id, db)
+
+
+@router.delete("/dialogues/{dialogue_id}")
+def delete_dialogue(dialogue_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Deletes a dialogue with its segments, meaning units and audio. Refused once students have attempted it or a
+    mock test uses it: their results point at it, so it can only be hidden (Archived)."""
+    d = _get(db, Dialogue, dialogue_id)
+    attempts = db.scalar(select(func.count()).select_from(DialogueAttempt).where(DialogueAttempt.dialogue_id == d.id))
+    if attempts:
+        raise HTTPException(409, f"Students have {attempts} attempt{'s' if attempts != 1 else ''} on this dialogue, "
+                                 "so it can't be deleted. Hide it instead.")
+    tests = db.scalars(select(MockTest.title).join(MockTestDialogue).where(MockTestDialogue.dialogue_id == d.id)).all()
+    if tests:
+        raise HTTPException(409, "This dialogue is used in the mock test " + ", ".join(f'"{t}"' for t in tests)
+                                 + ". Remove it from the mock test first.")
+    for prefix in [d.intro_audio_file] + [s.audio_file for s in d.segments]:
+        if prefix:
+            delete_after_commit(d, prefix, prefix=True)
+    for s in d.segments:
+        if s.waveform_image:
+            delete_after_commit(d, s.waveform_image)
+    db.delete(d)
+    db.commit()
+    return {"ok": True}
 
 
 class SegmentIn(BaseModel):
@@ -310,6 +335,52 @@ def update_mock_test(mock_id: uuid.UUID, body: MockTestIn, db: Session = Depends
     _apply_mock(db, m, body)
     db.commit()
     return mock_dict(m)
+
+
+@router.delete("/mock-tests/{mock_id}", status_code=204)
+def delete_mock_test(mock_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Deletes a mock test (its dialogues are kept). Refused once students have sat it: their results point at it,
+    so it can only be hidden (Archived)."""
+    m = _get(db, MockTest, mock_id)
+    sittings = db.scalar(select(func.count()).select_from(MockTestAttempt).where(MockTestAttempt.mock_test_id == m.id))
+    if sittings:
+        raise HTTPException(409, f"Students have {sittings} attempt{'s' if sittings != 1 else ''} on this mock test, "
+                                 "so it can't be deleted. Set its status to Archived to hide it instead.")
+    db.delete(m)
+    db.commit()
+
+
+_AUDIO_FILE_RE = re.compile(r"^(index\.m3u8|key|s\d{3}\.ts)$")
+NO_STORE = {"Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff"}
+
+
+def _admin_audio(base: str, filename: str) -> Response:
+    """Serves a processed (encrypted HLS) audio package to staff for checking, without a student play grant."""
+    if not base or not _AUDIO_FILE_RE.match(filename):
+        raise HTTPException(404, "Not found")
+    storage = get_storage()
+    if filename == "index.m3u8":
+        playlist = (storage.get(f"{base}/index.m3u8") or b"").decode("utf-8")
+        if not playlist:
+            raise HTTPException(404, "Not found")
+        # The key and the parts sit next to the playlist, so relative links resolve to the routes below.
+        return Response(playlist.replace("__KEY_URI__", "key"), media_type="application/vnd.apple.mpegurl", headers=NO_STORE)
+    data = storage.get(f"{base}/enc.key" if filename == "key" else f"{base}/{filename}")
+    if data is None:
+        raise HTTPException(404, "Not found")
+    return Response(data, media_type="application/octet-stream" if filename == "key" else "video/mp2t", headers=NO_STORE)
+
+
+@router.get("/segments/{segment_id}/audio/{filename}")
+def segment_audio(segment_id: uuid.UUID, filename: str, db: Session = Depends(get_db)):
+    s = _get(db, Segment, segment_id)
+    return _admin_audio(s.audio_file if s.media_status == "ready" else "", filename)
+
+
+@router.get("/dialogues/{dialogue_id}/intro-audio/{filename}")
+def intro_audio(dialogue_id: uuid.UUID, filename: str, db: Session = Depends(get_db)):
+    d = _get(db, Dialogue, dialogue_id)
+    return _admin_audio(d.intro_audio_file if d.intro_media_status == "ready" else "", filename)
 
 
 @router.post("/segments/{segment_id}/suggest-meaning-units")

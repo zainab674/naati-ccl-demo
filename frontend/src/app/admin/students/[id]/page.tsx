@@ -44,7 +44,7 @@ export default function AdminStudent() {
   if (!s) return <Spinner />;
   return (
     <>
-      <PageHeader title={s.name} subtitle={<>{s.email} · <Link href="/admin/students" className="text-brand-600 hover:underline">{isAdmin ? "All students" : "My students"}</Link></>}
+      <PageHeader back="/admin/students" title={s.name} subtitle={<>{s.email} · <Link href="/admin/students" className="text-brand-600 hover:underline">{isAdmin ? "All students" : "My students"}</Link></>}
         actions={<Button variant="secondary" onClick={() => setEmailing(true)} disabled={!s.is_active}><Mail className="size-4" /> Email student</Button>} />
       {notice && <div className="mb-4"><SuccessNote>{notice}</SuccessNote></div>}
       <MessageStudents open={emailing} recipients={[{ id: s.id, email: s.email }]} onClose={() => setEmailing(false)}

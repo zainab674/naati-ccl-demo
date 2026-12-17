@@ -27,11 +27,24 @@ export default function CourseOverview() {
   return (
     <>
       <Link href="/courses" className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-600 hover:underline"><ArrowLeft className="size-4" /> Back to Courses</Link>
-      <div className="relative flex min-h-64 flex-col gap-3 overflow-hidden rounded-2xl bg-gradient-to-r from-brand-800 to-brand-500 p-8 text-white sm:p-10">
-        {/* The wide banner, never the (portrait) course thumbnail, which would be stretched. */}
-        {/* eslint-disable-next-line @next/next/no-img-element -- served by the API with its own access checks */}
-        {c.banner_url && <img src={c.banner_url} alt="" className="absolute inset-0 h-full w-full object-cover opacity-25" />}
-        <div className="relative flex flex-1 flex-col gap-3">
+      {c.banner_url ? (
+        // With a banner: the image on its own, whole and uncovered (1920 × 600 is 16:5), the course details below it.
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          {/* The wide banner, never the (portrait) course thumbnail, which would be stretched. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- served by the API with its own access checks */}
+          <img src={c.banner_url} alt="" className="block aspect-[16/5] w-full object-cover" />
+          <div className="flex flex-col gap-3 p-6 sm:p-8">
+            <div className="text-xs font-bold tracking-widest text-brand-600">COURSE OVERVIEW</div>
+            <h1 className="max-w-3xl text-3xl font-bold text-oet-heading sm:text-4xl">{c.title}</h1>
+            {c.description && <p className="max-w-3xl text-base text-slate-600">{c.description}</p>}
+            <div className="flex flex-wrap items-center gap-5 pt-3">
+              <span className="text-sm text-slate-600">{percent}% completed{c.duration_minutes ? ` · ${formatDuration(c.duration_minutes)}` : ""}</span>
+              {action && <LinkButton href={action.href}>{action.label}</LinkButton>}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-64 flex-col gap-3 rounded-2xl bg-gradient-to-r from-brand-800 to-brand-500 p-8 text-white sm:p-10">
           <div className="text-xs font-bold tracking-widest">COURSE OVERVIEW</div>
           <h1 className="max-w-3xl text-3xl font-bold text-white sm:text-4xl">{c.title}</h1>
           {c.description && <p className="max-w-3xl text-base opacity-90">{c.description}</p>}
@@ -40,7 +53,7 @@ export default function CourseOverview() {
             {action && <LinkButton href={action.href} variant="secondary">{action.label}</LinkButton>}
           </div>
         </div>
-      </div>
+      )}
       {c.at_a_glance_html && (
         <Card className="mt-6 p-6">
           <h2 className="text-lg font-semibold">Course at a Glance</h2>

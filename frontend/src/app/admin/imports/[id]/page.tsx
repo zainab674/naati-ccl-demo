@@ -34,7 +34,7 @@ export default function ImportJobPage() {
   if (!job) return <Spinner />;
   return (
     <>
-      <PageHeader title="Import" subtitle={<>Uploaded {fmtDateTime(job.created_at)} · <Link href="/admin/imports" className="text-brand-600 hover:underline">All imports</Link></>} />
+      <PageHeader back="/admin/imports" title="Import" subtitle={<>Uploaded {fmtDateTime(job.created_at)} · <Link href="/admin/imports" className="text-brand-600 hover:underline">All imports</Link></>} />
       <ImportReport job={job} />
     </>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardCheck, Upload } from "lucide-react";
+import { ClipboardCheck, Eye, EyeOff, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -25,6 +25,8 @@ export default function AdminDialogues() {
   const [language, setLanguage] = useState("");
   const [languages, setLanguages] = useState<Language[]>([]);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [reload, setReload] = useState(0);
   useEffect(() => { fetchLanguages().then(setLanguages).catch(() => {}); }, []);
 
   useEffect(() => {
@@ -32,7 +34,20 @@ export default function AdminDialogues() {
       api<DialogueRow[]>(`/admin/dialogues?q=${encodeURIComponent(q)}&status=${status}&language=${language}`).then(setRows).catch((e) => setError(e.message));
     }, 200);
     return () => clearTimeout(t);
-  }, [q, status, language]);
+  }, [q, status, language, reload]);
+
+  // Hide = Archived: students no longer see it, results stay. Show publishes it again (refused if not ready).
+  const act = async (d: DialogueRow, kind: "hide" | "show" | "delete") => {
+    if (kind === "delete" && !confirm(`Delete "${d.title}" (${d.language_name}) for good? Its segments, meaning units and audio are removed. This cannot be undone.`)) return;
+    setBusy(d.id); setError("");
+    try {
+      if (kind === "delete") await api(`/admin/dialogues/${d.id}`, { method: "DELETE" });
+      else await api(`/admin/dialogues/${d.id}`, { method: "PATCH", json: { status: kind === "hide" ? "Archived" : "Published" } });
+      setReload((n) => n + 1);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(""); }
+  };
+  const iconBtn = "rounded p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-40";
 
   return (
     <>
@@ -53,7 +68,7 @@ export default function AdminDialogues() {
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr><th className="px-5 py-3">Dialogue</th><th>Language</th><th>Topic</th><th>Difficulty</th><th>Segments / MUs</th><th>Audio</th><th>Status</th></tr>
+              <tr><th className="px-5 py-3">Dialogue</th><th>Language</th><th>Topic</th><th>Difficulty</th><th>Segments / MUs</th><th>Audio</th><th>Status</th><th className="pr-5 text-right">Actions</th></tr>
             </thead>
             <tbody>
               {rows.map((d) => (
@@ -69,9 +84,15 @@ export default function AdminDialogues() {
                   <td>{d.media_failed > 0 ? <Badge tone="red">{d.media_failed} failed</Badge>
                     : <Badge tone={d.media_ready === d.segments ? "green" : "amber"}>{d.media_ready}/{d.segments} ready</Badge>}</td>
                   <td className="space-x-1"><Badge tone={statusTone(d.status)}>{d.status}</Badge><AccessBadges value={d} /></td>
+                  <td className="whitespace-nowrap pr-5 text-right" onClick={(e) => e.stopPropagation()}>
+                    {d.status === "Archived"
+                      ? <button title="Show to students again (publish)" aria-label={`Show ${d.title}`} disabled={busy === d.id} onClick={() => act(d, "show")} className={`${iconBtn} hover:text-brand-600`}><Eye className="size-4" /></button>
+                      : <button title="Hide from students (archive)" aria-label={`Hide ${d.title}`} disabled={busy === d.id} onClick={() => act(d, "hide")} className={`${iconBtn} hover:text-slate-700`}><EyeOff className="size-4" /></button>}
+                    <button title="Delete" aria-label={`Delete ${d.title}`} disabled={busy === d.id} onClick={() => act(d, "delete")} className={`${iconBtn} hover:text-rose-600`}><Trash2 className="size-4" /></button>
+                  </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={6} className="px-5 py-6 text-slate-500">No dialogues yet. Import a CSV to add some.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={8} className="px-5 py-6 text-slate-500">No dialogues yet. Import a CSV to add some.</td></tr>}
             </tbody>
           </table>
         </Card>

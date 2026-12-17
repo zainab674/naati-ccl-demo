@@ -42,7 +42,7 @@ export default function AdminAttempt() {
   if (!a) return error ? <ErrorNote>{error}</ErrorNote> : <Spinner />;
   return (
     <>
-      <PageHeader title={a.title ?? "Attempt"}
+      <PageHeader back="/admin/review" title={a.title ?? "Attempt"}
         subtitle={<><Link href={`/admin/students/${a.student.id}`} className="text-brand-600 hover:underline">{a.student.name}</Link> · {a.student.email} · <Badge>{a.student.subscription_status}</Badge></>}
         actions={<Link href="/admin/review" className="text-sm text-brand-600 hover:underline">Review queue</Link>} />
       {msg && <div className="mb-4"><SuccessNote>{msg}</SuccessNote></div>}

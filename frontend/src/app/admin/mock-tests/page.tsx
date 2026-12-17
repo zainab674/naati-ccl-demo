@@ -40,6 +40,18 @@ export default function AdminMockTests() {
     setBusy(false);
   };
 
+  const remove = async () => {
+    if (!form?.id || !confirm(`Delete the mock test "${form.title}"? Its two dialogues are kept. This can't be undone. (To hide it but keep it, set its status to Archived.)`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/admin/mock-tests/${form.id}`, { method: "DELETE" });
+      setForm(null);
+      load();
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  };
+
   return (
     <>
       <PageHeader title="Mock tests" subtitle="A mock test is two dialogues, scored out of 90."
@@ -88,7 +100,10 @@ export default function AdminMockTests() {
             </div>
             <AccessPicker value={form} onChange={(v) => setForm({ ...form, ...v })} />
             {error && <ErrorNote>{error}</ErrorNote>}
-            <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setForm(null)}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></div>
+            <div className="flex justify-between gap-2">
+              {form.id ? <Button variant="ghost" className="text-rose-600 hover:text-rose-700" onClick={remove} disabled={busy}>Delete</Button> : <span />}
+              <div className="flex gap-2"><Button variant="ghost" onClick={() => setForm(null)}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></div>
+            </div>
           </div>
         )}
       </Modal>

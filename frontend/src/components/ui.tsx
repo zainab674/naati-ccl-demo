@@ -1,7 +1,8 @@
 "use client";
 
-import { Eye, EyeOff, Loader2, X } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useState } from "react";
 
 import { cx } from "./cx";
@@ -85,12 +86,27 @@ export function Spinner({ label }: { label?: string }) {
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Back arrow for detail pages: returns to the previous page in this app, or to `href` when opened directly. */
+export function BackButton({ href, label = "Back" }: { href: string; label?: string }) {
+  const router = useRouter();
+  return (
+    <button type="button" aria-label={label} title={label}
+      onClick={() => (document.referrer.startsWith(window.location.origin) && window.history.length > 1 ? router.back() : router.push(href))}
+      className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900">
+      <ArrowLeft className="size-4" />
+    </button>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions, back }: { title: string; subtitle?: ReactNode; actions?: ReactNode; back?: string }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-oet-heading">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+      <div className="flex items-start gap-3">
+        {back && <BackButton href={back} />}
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-oet-heading">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
+        </div>
       </div>
       {actions}
     </div>

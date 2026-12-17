@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import AdminAudio from "@/components/AdminAudio";
 import { AccessPicker } from "@/components/AccessPicker";
 import { Badge, Button, Card, cx, ErrorNote, Field, inputClass, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -56,7 +57,7 @@ export default function DialogueEditor() {
   if (!d) return msg.err ? <ErrorNote>{msg.err}</ErrorNote> : <Spinner />;
   return (
     <>
-      <PageHeader title={d.title}
+      <PageHeader back="/admin/dialogues" title={d.title}
         subtitle={<><span className="font-mono">{d.key}</span> · v{d.version} · {d.language_pair} · <Link href="/admin/dialogues" className="text-brand-600 hover:underline">All dialogues</Link></>}
         actions={
           <div className="flex items-center gap-2">
@@ -102,6 +103,7 @@ export default function DialogueEditor() {
               student starts Segment 1, before the segment audio. Leave empty for none.
               {d.intro_media_status && <> Audio: <Badge tone={d.intro_media_status === "ready" ? "green" : d.intro_media_status === "failed" ? "red" : "amber"}>{d.intro_media_status}</Badge>
                 {d.intro_duration_seconds ? ` ${Math.round(d.intro_duration_seconds)} s` : ""}
+                {d.intro_media_status === "ready" && <> · <AdminAudio src={`/api/admin/dialogues/${d.id}/intro-audio/index.m3u8`} label="Play introduction" /></>}
                 {d.intro_media_error && <span className="text-rose-700"> {d.intro_media_error}</span>}</>}
             </p>
           </div>
@@ -161,6 +163,7 @@ function SegmentEditor({ seg, onSaved, onError }: { seg: Seg; onSaved: (d: Detai
             {seg.speaker_role && <span>· {seg.speaker_label} ({seg.speaker_role})</span>}
             {seg.duration_seconds && <span>· {seg.duration_seconds.toFixed(1)} s</span>}
             {seg.media_error && <span className="text-rose-700">· {seg.media_error}</span>}
+            {seg.media_status === "ready" && <AdminAudio src={`/api/admin/segments/${seg.id}/audio/index.m3u8`} label="Play audio" />}
             <button onClick={() => run("media", () => api(`/admin/segments/${seg.id}/reprocess-media`, { method: "POST" }))}
               className="inline-flex items-center gap-1 text-brand-600 hover:underline"><RefreshCw className="size-3" /> Re-process audio</button>
           </div>
