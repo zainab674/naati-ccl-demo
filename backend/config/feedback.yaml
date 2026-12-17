@@ -1,0 +1,51 @@
+# Short summaries per criterion on the results page (Accuracy, Language Quality, Fluency, Repeats).
+# Code picks a band from the marks lost in that criterion (averaged per dialogue) and adds one tip for the most
+# frequent kind of error. The AI is not asked for these: they follow from the errors already found and marked.
+# Wording is the client's to change; {count} and {s} (plural "s") are filled in by code.
+
+# Marks lost per dialogue in one criterion, upper bound of each band (inclusive). Above "fair" is "weak".
+bands:
+  strong: 0
+  good: 2
+  fair: 5
+
+accuracy:
+  strong: "You transferred all the key information accurately and completely."
+  good: "You transferred most of the key information accurately."
+  fair: "Several pieces of information were not transferred accurately."
+  weak: "Many key details were lost or changed, which affects the meaning of the conversation."
+  tips:
+    Omission: "Watch for details you leave out ({count} omission{s}): note numbers, names and times as you listen."
+    Distortion: "Pay closer attention to specific terminology and meaning ({count} distortion{s})."
+    Insertion: "Avoid adding information that is not in the original message ({count} addition{s})."
+  strong_tip: "Keep up this level of precision."
+
+language:
+  strong: "Your responses were natural and grammatically accurate."
+  good: "Your responses were generally natural and grammatically accurate."
+  fair: "Your responses were understandable but had a number of language errors."
+  weak: "Frequent language errors made some of your responses hard to follow."
+  tips:
+    Grammar: "Review your grammar, such as tense and agreement ({count} grammar error{s})."
+    UnidiomaticUsage: "Keep working on precise word choices and natural expressions ({count} unnatural expression{s})."
+    Pronunciation: "Practise the pronunciation of key terms ({count} pronunciation issue{s})."
+    Register: "Match the tone and formality of the speaker ({count} register issue{s})."
+    SentenceStructure: "Aim for clearer sentence structure ({count} sentence structure issue{s})."
+  strong_tip: "Keep using precise word choices and appropriate expressions."
+
+fluency:
+  strong: "Your delivery was smooth and clear."
+  good: "Your delivery was generally smooth and clear, with occasional hesitation."
+  fair: "Your delivery was interrupted by several pauses or hesitations."
+  weak: "Frequent pauses and hesitations made your delivery hard to follow."
+  tips:
+    Pause: "Aim for a more consistent speaking pace ({count} long pause{s})."
+    StartDelay: "Start speaking sooner after the segment ends ({count} late start{s})."
+    Hesitation: "Reduce fillers such as \"um\" and \"ah\" ({count} hesitation{s})."
+    SelfCorrection: "Try to say it right the first time rather than correcting yourself ({count} self-correction{s})."
+  strong_tip: "Keep this steady pace."
+
+repeats:
+  none: "No repeat requests. Well done listening for the key details the first time."
+  free: "{count} repeat request{s}, within the free allowance. Try to listen for key details the first time to keep the conversation flowing."
+  penalised: "{count} repeat request{s}, {penalised} beyond the free allowance and penalised. Try to listen for key details the first time to keep the conversation flowing."

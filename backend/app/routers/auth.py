@@ -49,7 +49,7 @@ class SignupIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=MIN_PASSWORD, max_length=200)
     target_exam_date: date | None = None
-    language: str | None = None  # LOTE code
+    language: str | None = None  # LOTE code; required (checked below for a clear message)
     accept_terms: bool
     teacher_code: str | None = Field(default=None, max_length=20)  # from a teacher's join link
 
@@ -65,12 +65,14 @@ def signup(body: SignupIn, request: Request, response: Response, db: Session = D
     teacher = teachers.by_join_code(db, body.teacher_code)
     if body.teacher_code and not teacher:
         raise HTTPException(400, "This class link is no longer valid. Ask your teacher for a new one.")
-    lote = languages.lote_by_code(db, body.language) if body.language else None
-    if body.language and not lote:
+    if not (body.language or "").strip():
+        raise HTTPException(400, "Please choose your CCL language")
+    lote = languages.lote_by_code(db, body.language)
+    if not lote:
         raise HTTPException(400, f"Unknown language '{body.language}'")
     user = User(first_name=body.first_name.strip(), last_name=body.last_name.strip(), email=email,
                 password_hash=hash_password(body.password), role=UserRole.STUDENT,
-                preferred_language_id=lote.id if lote else None,
+                preferred_language_id=lote.id,
                 target_exam_date=body.target_exam_date, last_login_at=utcnow(),
                 teacher_id=teacher.id if teacher else None)
     db.add(user)
@@ -162,7 +164,7 @@ class MeIn(BaseModel):
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, max_length=100)
     target_exam_date: date | None = None
-    language: str | None = None  # LOTE code; null clears it
+    language: str | None = None  # LOTE code; null clears it (staff only: a student must keep a language)
 
 
 @router.patch("/me")
@@ -172,6 +174,8 @@ def update_me(body: MeIn, cu: CurrentUser = Depends(current_user), db: Session =
         lote = languages.lote_by_code(db, body.language) if body.language else None
         if body.language and not lote:
             raise HTTPException(400, f"Unknown language '{body.language}'")
+        if not lote and user.role == UserRole.STUDENT:
+            raise HTTPException(400, "Please choose your CCL language")
         user.preferred_language_id = lote.id if lote else None
     for field in body.model_fields_set - {"language"}:
         value = getattr(body, field)

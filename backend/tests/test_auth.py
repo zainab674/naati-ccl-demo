@@ -34,6 +34,9 @@ def test_signup_validation(client):
     r = client.post("/api/auth/signup", json={"first_name": "A", "email": "y@example.com",
                                                "password": "longenough", "accept_terms": False})
     assert r.status_code == 400
+    r = client.post("/api/auth/signup", json={"first_name": "A", "email": "z@example.com",
+                                               "password": "longenough", "accept_terms": True})
+    assert r.status_code == 400 and "language" in r.json()["detail"]
 
 
 def test_wrong_password_and_rate_limit(client):

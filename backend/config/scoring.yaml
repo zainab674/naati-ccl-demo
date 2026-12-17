@@ -29,7 +29,11 @@ penalties:
     start_delay: 0.5
     hesitation: 0.5
     self_correction: 0.5
-  repeat: 0.0                 # repeats are tracked (RepeatEvent) but the brief sets no penalty
+  repeat: 1.0                 # per segment repeat beyond free_repeats_per_dialogue (client, 2026-12-15)
+
+# Segment repeats a dialogue allows without penalty; every further repeat costs penalties.repeat. Repeats are
+# unlimited unless ccl.yaml segment.max_repeats_per_dialogue sets a cap.
+free_repeats_per_dialogue: 1
 
 # Highest Meaning Unit weight the CSV import and the MU editor accept (an error costs penalty x weight).
 max_meaning_unit_weight: 10

@@ -274,7 +274,7 @@ def play(attempt_id: uuid.UUID, segment_attempt_id: uuid.UUID, cu: CurrentUser =
     db.commit()
     return {"url": protection.signed_url(str(grant.id), "index.m3u8", exp), "intro_url": intro_url, "is_repeat": is_repeat,
             "attempts": sa.play_count, "repeats_used": sa.dialogue_attempt.total_repeats,
-            "max_repeats_per_dialogue": ccl_config()["segment"]["max_repeats_per_dialogue"],
+            "max_repeats_per_dialogue": ccl_config()["segment"].get("max_repeats_per_dialogue"),
             "expires_in": get_settings().signed_url_ttl_seconds}
 
 

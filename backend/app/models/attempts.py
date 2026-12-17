@@ -53,6 +53,8 @@ class DialogueAttempt(IdMixin, Base):
     total_deductions: Mapped[float] = mapped_column(default=0)
     total_score: Mapped[float | None] = mapped_column(nullable=True)
     total_repeats: Mapped[int] = mapped_column(default=0)
+    # Marks lost to repeats beyond the free ones (scoring.yaml), fixed when the dialogue is scored.
+    repeat_deduction: Mapped[float] = mapped_column(default=0)
     result: Mapped[AttemptResult | None] = mapped_column(enum_col(AttemptResult), nullable=True)
     scoring_status: Mapped[ScoringStatus] = mapped_column(enum_col(ScoringStatus), default=ScoringStatus.PENDING)
     attempt_number: Mapped[int] = mapped_column(default=1)

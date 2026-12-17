@@ -73,10 +73,10 @@ function examColor(el: Element | null, name: string, fallback: string) {
 
 export type FooterCell = { state: "done" | "current" | "todo" };
 
-export function ExamFrame({ user, upgrade, crumb, pageNo, pageCount, timer, title, onHelp, cells, onPrev, onNext, prevDisabled, nextDisabled, finish, overlay, children }: {
-  user: { name: string; email: string } | null; upgrade?: boolean; crumb: string; pageNo: number; pageCount: number; timer: ReactNode;
+export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, pageCount, timer, title, onHelp, cells, onPrev, onNext, onExit, prevDisabled, nextDisabled, finish, overlay, children }: {
+  user: { name: string; email: string } | null; upgrade?: boolean; crumb: string; section?: string; pageNo: number; pageCount: number; timer: ReactNode;
   title: string; onHelp: () => void; cells: FooterCell[]; onPrev?: () => void; onNext?: () => void; prevDisabled?: boolean;
-  nextDisabled?: boolean; finish?: { onClick: () => void; disabled?: boolean }; overlay?: ReactNode; children: ReactNode;
+  nextDisabled?: boolean; onExit?: () => void; finish?: { onClick: () => void; disabled?: boolean }; overlay?: ReactNode; children: ReactNode;
 }) {
   const [mode, setMode] = useViewMode();
   const [menu, setMenu] = useState(false);
@@ -134,7 +134,7 @@ export function ExamFrame({ user, upgrade, crumb, pageNo, pageCount, timer, titl
       </header>
       <div className="flex h-10 shrink-0 items-center justify-between px-2.5 text-[13px]" style={{ borderBottom: `1px solid ${v("border")}` }}>
         <div className="flex min-w-0 items-center gap-2">
-          <span className="max-w-[16ch] truncate">{crumb}</span><span style={{ color: v("muted") }}>/</span><span>Dialogue</span>
+          <span className="max-w-[16ch] truncate">{crumb}</span><span style={{ color: v("muted") }}>/</span><span>{section}</span>
         </div>
         <div className="flex items-center gap-10">
           <div className="hidden items-center gap-2 font-semibold tabular-nums sm:flex">
@@ -169,6 +169,10 @@ export function ExamFrame({ user, upgrade, crumb, pageNo, pageCount, timer, titl
           ))}
         </div>
         <div className="flex h-[60px] items-center justify-end gap-6 px-4 sm:px-10" style={{ borderTop: `1px solid ${v("border")}` }}>
+          {onExit && (
+            <button onClick={onExit} className="mr-auto inline-flex items-center gap-2 text-[13px] font-semibold hover:underline">
+              <LogOut className="size-4" /> Exit</button>
+          )}
           <button onClick={onPrev} disabled={prevDisabled || !onPrev}
             className="inline-flex items-center gap-3 text-[13px] font-semibold disabled:text-[var(--x-off)]">
             <ArrowLeft className="size-4" /> Previous</button>

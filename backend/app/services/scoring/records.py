@@ -136,11 +136,13 @@ def recalc_dialogue(db: Session, da: DialogueAttempt) -> engine.DialogueScore:
     segs = [engine.Totals(s.accuracy_completeness_deduction, s.language_quality_deduction, s.fluency_deduction)
             for s in da.segment_attempts]
     mus = sum(1 for seg in da.dialogue.segments if seg.active for mu in seg.meaning_units if mu.active)
-    score = engine.dialogue_score(segs, da.maximum_score, da.passing_score, cfg, meaning_units=mus)
+    score = engine.dialogue_score(segs, da.maximum_score, da.passing_score, cfg, meaning_units=mus,
+                                  repeats=da.total_repeats)
     da.accuracy_completeness_deduction = score.deductions.accuracy
     da.language_quality_deduction = score.deductions.language
     da.fluency_deduction = score.deductions.fluency
-    da.total_deductions = score.deductions.total
+    da.repeat_deduction = score.repeat_deduction
+    da.total_deductions = round(score.deductions.total + score.repeat_deduction, 2)
     da.total_score = score.score
     da.result = AttemptResult.PASS if score.passed else AttemptResult.FAIL
     db.flush()

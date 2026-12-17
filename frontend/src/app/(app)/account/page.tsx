@@ -102,8 +102,11 @@ export default function AccountPage() {
           <Field label="First name" required value={profile.first_name} onChange={(e) => setProfile({ ...profile, first_name: e.target.value })} />
           <Field label="Last name" value={profile.last_name} onChange={(e) => setProfile({ ...profile, last_name: e.target.value })} />
           <label className="block"><span className="text-sm font-medium text-slate-700">Your CCL language</span>
-            <select className={inputClass} value={profile.language} onChange={(e) => setProfile({ ...profile, language: e.target.value })}>
-              <option value="">Not chosen (show all languages)</option>
+            <select className={inputClass} value={profile.language} onChange={(e) => setProfile({ ...profile, language: e.target.value })}
+              required={user.role === "student"}>
+              {user.role === "student"
+                ? <option value="" disabled>Choose your language</option>
+                : <option value="">Not chosen (show all languages)</option>}
               {languages.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
             </select></label>
           <Field label="Target exam date" type="date" value={profile.target_exam_date} onChange={(e) => setProfile({ ...profile, target_exam_date: e.target.value })} />

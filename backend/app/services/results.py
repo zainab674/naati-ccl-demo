@@ -5,6 +5,9 @@ from sqlalchemy.orm import Session
 from ..models import AIScoringRun, AttemptStatus, DialogueAttempt, MockTestAttempt, ScoringStatus, SegmentAttempt
 from ..settings import ccl_config, scoring_config
 from .attempts import AttemptRef
+from .criteria_summary import criteria_summary
+from .performance import markers
+from .scoring.engine import penalised_repeats
 
 
 def _item_common(row, overrides: dict) -> dict:
@@ -65,8 +68,12 @@ def dialogue_result(da: DialogueAttempt, admin: bool = False) -> dict:
         "score": da.total_score, "maximum_score": da.maximum_score, "passing_score": da.passing_score,
         "result": da.result.value if da.result else None, "scoring_status": da.scoring_status.value,
         "total_repeats": da.total_repeats, "attempt_number": da.attempt_number, "dialogue_version": da.dialogue_version,
+        "penalised_repeats": penalised_repeats(da.total_repeats, scoring_config()),
         "deductions": {"accuracy": da.accuracy_completeness_deduction, "language": da.language_quality_deduction,
-                       "fluency": da.fluency_deduction, "total": da.total_deductions},
+                       "fluency": da.fluency_deduction, "repeats": da.repeat_deduction, "total": da.total_deductions},
+        "summary": criteria_summary([da]),
+        "repeats": [{"segment": sa.segment_number, "attempts": sa.play_count}
+                    for sa in da.segment_attempts if sa.play_count > 1],
         "segments": [segment_result(sa, admin) for sa in da.segment_attempts],
     }
 
@@ -108,11 +115,16 @@ def attempt_results(db: Session, ref: AttemptRef, admin: bool = False) -> dict:
         "reasons": reasons, "submitted_at": submitted.isoformat() if submitted else None,
         "pass_rules": {"pass_total": cfg["pass_total"], "pass_min_per_dialogue": cfg["pass_min_per_dialogue"],
                        "dialogue_max": cfg["dialogue_max"], "total_max": cfg["total_max"]},
+        # Reference lines for this attempt's score: per-dialogue markers, added up over a mock test's dialogues.
+        "thresholds": {"pass": cfg["pass_total"] if ref.mock else markers()["pass"],
+                       "safe": round(markers()["safe"] * len(das), 2)},
         "demo_scoring": "mock" in providers or "mock" in eval_providers,
         "deductions": {"accuracy": round(sum(d.accuracy_completeness_deduction for d in das), 2),
                        "language": round(sum(d.language_quality_deduction for d in das), 2),
                        "fluency": round(sum(d.fluency_deduction for d in das), 2),
+                       "repeats": round(sum(d.repeat_deduction for d in das), 2),
                        "total": round(sum(d.total_deductions for d in das), 2)},
+        "summary": criteria_summary(das),
         "dialogues": [dialogue_result(d, admin) for d in das],
         "history": [{"id": str(h.id), "total_score": h.total_score,
                      "maximum_score": h.maximum_score, "result": h.result.value if h.result else None,

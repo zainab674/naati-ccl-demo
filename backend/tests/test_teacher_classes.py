@@ -109,7 +109,7 @@ def test_join_link_signup_and_join_while_signed_in(client, db):
     assert client.get(f"/api/public/join/{link['code']}").status_code == 404
     r = TestClient(app).post("/api/auth/signup", json={"first_name": "L", "email": "late@example.com",
                                                        "password": "student-pass-1", "accept_terms": True,
-                                                       "teacher_code": link["code"]})
+                                                       "language": "fil", "teacher_code": link["code"]})
     assert r.status_code == 400 and "no longer valid" in r.json()["detail"]
     assert len(ann.get("/api/admin/students").json()) == 2
 

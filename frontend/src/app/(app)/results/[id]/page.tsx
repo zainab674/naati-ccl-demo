@@ -1,14 +1,14 @@
 "use client";
 
-import { History, Info, Loader2 } from "lucide-react";
+import { ArrowLeft, AudioLines, CircleAlert, CircleCheck, History, Info, Loader2, MessageSquareText, Repeat2, Target, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import SegmentResultCard, { fmtDed } from "@/components/SegmentResultCard";
-import { Badge, Card, ErrorNote, LinkButton, PageHeader, ScoreRing, Spinner } from "@/components/ui";
+import { Badge, Card, cx, ErrorNote, LinkButton, Spinner } from "@/components/ui";
 import { api, fmtDate, fmtDateTime } from "@/lib/api";
-import type { Results } from "@/lib/results";
+import type { CriteriaSummary, Results } from "@/lib/results";
 
 const SCORING = ["Pending", "Processing"];
 
@@ -42,8 +42,14 @@ export default function ResultsPage() {
 
   return (
     <>
-      <PageHeader title={r.title} subtitle={<>{r.kind === "mock" ? "Mock test" : "Practice dialogue"}{r.submitted_at && ` · submitted ${fmtDateTime(r.submitted_at)}`}</>}
-        actions={<LinkButton href="/attempts" variant="secondary"><History className="size-4" /> All attempts</LinkButton>} />
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <Link href="/mock-tests" className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-brand-700 ring-1 ring-brand-300 hover:bg-brand-50">
+          <ArrowLeft className="size-4" /> Back to Mock Tests
+        </Link>
+        <LinkButton href="/attempts" variant="secondary"><History className="size-4" /> All Attempts</LinkButton>
+      </div>
+      <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{r.title}</h1>
+      <p className="mt-1 mb-6 text-sm text-slate-500">{r.kind === "mock" ? "Mock test" : "Practice dialogue"}{r.submitted_at && ` · Submitted ${fmtDateTime(r.submitted_at)}`}</p>
 
       {r.demo_scoring && (
         <div className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
@@ -74,38 +80,27 @@ export default function ResultsPage() {
             </div>
           </div>
         </Card>
-      ) : (
-        <Card className="p-6">
-          <div className="flex flex-wrap items-center gap-8">
-            {done && <ScoreRing score={r.total_score!} max={r.maximum_score} passed={r.result === "Pass"} />}
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-slate-500">Estimated result</span>
-                {r.result && <Badge tone={r.result === "Pass" ? "green" : "red"} className="text-sm">{r.result}</Badge>}
-                {r.scoring_status === "Failed" && <Badge tone="amber">Some segments are waiting for a teacher</Badge>}
+      ) : null}
+
+      {!scoring && (
+        <>
+          <Card className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)] lg:gap-6">
+            {done ? <ScorePanel r={r} /> : practiceOnly ? null : (
+              <div className="flex items-center justify-center rounded-xl bg-brand-50 p-6 text-center text-sm text-slate-600">
+                Some segments are waiting for a teacher. Your score appears once they are marked.
               </div>
-              <p className="mt-2 text-sm text-slate-600">
-                {r.kind === "mock" ? `Pass: at least ${r.pass_rules.pass_total}/${r.pass_rules.total_max} overall and ${r.pass_rules.pass_min_per_dialogue} in each dialogue.`
-                  : `Each dialogue is marked out of ${r.pass_rules.dialogue_max}; the minimum in the test is ${r.pass_rules.pass_min_per_dialogue}.`}
-              </p>
-              {r.reasons.length > 0 && <ul className="mt-2 list-disc pl-5 text-sm text-rose-700">{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
-              <div className="mt-4 grid grid-cols-3 gap-3 sm:max-w-md">
-                {([["Accuracy & completeness", r.deductions.accuracy], ["Language quality", r.deductions.language], ["Fluency", r.deductions.fluency]] as const).map(([label, v]) => (
-                  <div key={label} className="rounded-lg bg-slate-50 p-3">
-                    <div className="text-xs text-slate-500">{label}</div>
-                    <div className="text-lg font-semibold tabular-nums text-rose-700">{fmtDed(v)}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          <p className="mt-4 text-xs text-slate-500">This is an estimated score to guide your practice, not an official NAATI result.</p>
-        </Card>
+            )}
+            <CriteriaList s={r.summary} wide={practiceOnly} />
+          </Card>
+          <p className="mt-3 flex items-center gap-1.5 text-sm text-slate-600"><Info className="size-4 shrink-0" />
+            This is an AI-generated estimated score and is not an official NAATI CCL result.</p>
+        </>
       )}
 
+      <h2 className="mt-8 border-t border-slate-200 pt-6 text-sm font-bold uppercase tracking-wide text-brand-700">Detailed Segment Feedback</h2>
       {r.dialogues.map((d) => (
-        <section key={d.dialogue_attempt_id} className="mt-8">
-          <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <section key={d.dialogue_attempt_id} className={r.kind === "mock" ? "mt-6" : "mt-3"}>
+          {r.kind === "mock" && <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
             <div>
               <div className="text-xs font-semibold uppercase tracking-wide text-brand-600">Dialogue {d.position}{d.topic ? ` · ${d.topic}` : ""}</div>
               <h2 className="text-lg font-semibold">{d.title}</h2>
@@ -113,10 +108,17 @@ export default function ResultsPage() {
             {d.score !== null && (
               <div className="text-right text-sm">
                 <span className="text-xl font-semibold tabular-nums">{d.score}</span><span className="text-slate-500">/{d.maximum_score}</span>
-                <span className="ml-2 text-slate-500">({fmtDed(d.deductions.accuracy)} accuracy, {fmtDed(d.deductions.language)} language, {fmtDed(d.deductions.fluency)} fluency{d.total_repeats ? `, ${d.total_repeats} repeat${d.total_repeats > 1 ? "s" : ""}` : ""})</span>
+                <span className="ml-2 text-slate-500">({fmtDed(d.deductions.accuracy)} accuracy, {fmtDed(d.deductions.language)} language, {fmtDed(d.deductions.fluency)} fluency{d.deductions.repeats ? `, ${fmtDed(d.deductions.repeats)} repeats` : ""})</span>
               </div>
             )}
-          </div>
+          </div>}
+          {r.kind === "mock" && d.total_repeats > 0 && (
+            <p className="mb-3 text-sm text-slate-600">
+              <b>{d.total_repeats} segment repeat{d.total_repeats > 1 ? "s" : ""}</b>
+              {d.penalised_repeats > 0 ? `, ${d.penalised_repeats} penalised${d.deductions.repeats != null ? ` (${fmtDed(d.deductions.repeats)})` : ""}` : ", no penalty"}
+              {d.repeats.length > 0 && <span className="text-slate-500"> · {d.repeats.map((x) => `segment ${x.segment}: ${x.attempts} attempts`).join(", ")}</span>}
+            </p>
+          )}
           <div className="space-y-2">
             {d.segments.map((s, i) => (
               <SegmentResultCard key={s.segment_attempt_id} seg={s} defaultOpen={i === 0 && !scoring}
@@ -142,5 +144,54 @@ export default function ResultsPage() {
         </Card>
       )}
     </>
+  );
+}
+
+function ScorePanel({ r }: { r: Results }) {
+  const score = r.total_score!;
+  const { pass, safe } = r.thresholds;
+  const above = r.kind === "mock" ? r.result === "Pass" : score >= pass;
+  const label = !above ? "Below Pass Threshold" : score >= safe ? "Above Safe Threshold" : "Above Pass Threshold";
+  const Icon = above ? CircleCheck : CircleAlert;
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl bg-brand-50 px-5 py-7 text-center">
+      <h2 className="text-xl font-bold text-brand-950">{r.kind === "mock" ? "Mock Test Score" : "Dialogue Score"}</h2>
+      <div className="mt-3 flex items-baseline gap-2 tabular-nums">
+        <span className="text-6xl font-extrabold tracking-tight text-brand-600 sm:text-7xl">{score}</span>
+        <span className="text-3xl font-bold text-slate-500 sm:text-4xl">/ {r.maximum_score}</span>
+      </div>
+      <div className="mt-5 h-3.5 w-full max-w-64 overflow-hidden rounded-full bg-slate-200" role="img" aria-label={`${score} out of ${r.maximum_score}`}>
+        <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.min(100, (100 * score) / r.maximum_score)}%` }} />
+      </div>
+      <span className={cx("mt-5 inline-flex items-center gap-2 rounded-xl px-4 py-1.5 text-sm font-semibold",
+        above ? "bg-brand-100 text-brand-800" : "bg-amber-100 text-amber-900")}>
+        <Icon className="size-4" /> {label}
+      </span>
+      <div className="mt-3 text-sm text-slate-700">Pass: {pass} <span className="mx-2 text-slate-400">|</span> Safe: {safe}</div>
+      {r.reasons.length > 0 && <ul className="mt-3 space-y-1 text-left text-xs text-rose-700">{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>}
+      {r.scoring_status === "Failed" && <Badge tone="amber" className="mt-3">Some segments are waiting for a teacher</Badge>}
+    </div>
+  );
+}
+
+function CriteriaList({ s, wide }: { s: CriteriaSummary; wide?: boolean }) {
+  const rows: { icon: LucideIcon; title: string; text: string }[] = [
+    { icon: Target, title: "Accuracy and Completeness", text: s.accuracy.text },
+    { icon: MessageSquareText, title: "Language Quality", text: s.language.text },
+    { icon: AudioLines, title: "Fluency", text: s.fluency.text },
+    { icon: Repeat2, title: "Number of Repeats", text: s.repeats.text },
+  ];
+  return (
+    <ul className={cx("grid content-center gap-3", !wide && "lg:border-l lg:border-slate-200 lg:pl-6", wide && "lg:col-span-2")}>
+      {rows.map(({ icon: Icon, title, text }) => (
+        <li key={title} className="flex items-start gap-4 rounded-xl bg-brand-50 p-3.5">
+          <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-brand-100 text-brand-600"><Icon className="size-6" aria-hidden /></span>
+          <div className="min-w-0">
+            <h3 className="font-bold text-ink">{title}</h3>
+            <p className="mt-0.5 text-sm leading-snug text-slate-700">{text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

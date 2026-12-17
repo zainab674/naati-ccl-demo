@@ -53,8 +53,8 @@ function SignupForm() {
       <Field label="Password" type="password" required minLength={8} value={f.password} onChange={set("password")}
         autoComplete="new-password" hint="At least 8 characters." />
       <label className="block"><span className="text-sm font-medium text-slate-700">Your CCL language</span>
-        <select className={inputClass} value={f.language} onChange={set("language")}>
-          <option value="">Choose later</option>
+        <select className={inputClass} value={f.language} onChange={set("language")} required>
+          <option value="" disabled>Choose your language</option>
           {languages.map((l) => <option key={l.code} value={l.code}>{!l.native_name || l.native_name.startsWith(l.name) ? l.native_name || l.name : `${l.name} (${l.native_name})`}</option>)}
         </select></label>
       <Field label="Target exam date (optional)" type="date" value={f.target_exam_date} onChange={set("target_exam_date")} />

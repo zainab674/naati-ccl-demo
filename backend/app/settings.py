@@ -184,6 +184,12 @@ def ccl_config() -> dict:
 
 
 @lru_cache
+def feedback_config() -> dict:
+    """Wording of the per-criterion summaries on the results page."""
+    return _load_yaml("feedback.yaml")
+
+
+@lru_cache
 def scoring_config() -> dict:
     """Scoring rules from docs/SCORING_BRIEF.md: penalties, thresholds, pass marks."""
     return _load_yaml("scoring.yaml")

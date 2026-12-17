@@ -10,7 +10,7 @@ import Hls from "hls.js";
 import { AlertTriangle, CheckCircle2, Loader2, Lock, MicOff } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import {
   ExamFrame, ExamHeading, ExamLoading, ExamModal, ExamPill, ExamTextBtn, FinishButton, type FooterCell, hhmmss, InlineBtn, InlineFinish,
@@ -38,7 +38,8 @@ type State = {
   elapsed_seconds: number;
   config: {
     time_limit_minutes: number;
-    max_repeats_per_dialogue: number; response_window_seconds: number; chime_seconds: number;
+    max_repeats_per_dialogue: number | null; free_repeats_per_dialogue: number; repeat_penalty: number;
+    response_window_seconds: number; chime_seconds: number;
     camera: { preview?: boolean; required?: boolean; example_record_seconds?: number };
     information_1: string; information_1_practice: string; information_2: string; max_upload_mb: number;
   };
@@ -105,6 +106,7 @@ export default function Player() {
   const [clock, setClock] = useState<number | null>(null);  // seconds used, from the server at load, then ticking here
   const [repeatAsk, setRepeatAsk] = useState(false);       // "Repeat this segment?" popup
   const [endAsk, setEndAsk] = useState(false);             // "End of dialogue" popup (Finish)
+  const [exitAsk, setExitAsk] = useState(false);           // "Exit the test?" popup
   const [visited, setVisited] = useState<Set<number>>(new Set());  // pages opened in this sitting
 
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -121,6 +123,9 @@ export default function Player() {
   const ctxRef = useRef<AudioContext | null>(null);
   const samplesRef = useRef<number[]>([]);
   const phaseRef = useRef<Phase>("idle");
+  const navSeq = useRef(0);                                  // bumped when the student leaves a page mid-attempt
+  const pendingNav = useRef<(() => void) | null>(null);      // where to go once the recording being saved is saved
+  const exampleClip = useRef<HTMLAudioElement | null>(null);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
 
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
@@ -367,7 +372,9 @@ export default function Player() {
     setExample((e) => ({ ...e, attempts: e.attempts + 1, blob: null }));
     setPhase("playing");
     setProgress(0);
+    const seq = navSeq.current;
     await playExample();
+    if (seq !== navSeq.current) return;  // the student moved on while the example played
     setProgress(1);
     const mime = pickMime();
     const rec = new MediaRecorder(new MediaStream(s.getAudioTracks()), mime ? { mimeType: mime } : undefined);
@@ -390,6 +397,7 @@ export default function Player() {
    * short test tone if the clip cannot play. */
   const playExample = () => new Promise<void>((resolve) => {
     const a = new Audio(EXAMPLE_AUDIO);
+    exampleClip.current = a;
     a.volume = volume;
     a.ontimeupdate = () => setProgress(a.duration ? a.currentTime / a.duration : 0);
     a.onended = () => resolve();
@@ -418,6 +426,7 @@ export default function Player() {
     setError("");
     try { await getDevices(); } catch { await requestDevices(); return; }
     setPhase("loading");
+    const seq = navSeq.current;
     let url: string;
     let introUrl: string | null = null;
     try {
@@ -431,6 +440,7 @@ export default function Player() {
       return;
     }
     await loadState();
+    if (seq !== navSeq.current) return;  // the student moved on before the audio started
     samplesRef.current = [];
     setTick((t) => t + 1);
     afterIntro.current = introUrl ? url : null;
@@ -522,9 +532,43 @@ export default function Player() {
       await uploader.finish(mime, duration, t);
       await loadState();
       setPhase("idle");
+      const go = pendingNav.current;
+      pendingNav.current = null;
+      if (go) { navSeq.current += 1; go(); }
     } catch (e) {
+      pendingNav.current = null;  // stay: the student sees Retry saving
       setError(`${(e as Error).message}`);
     }
+  };
+
+  /** Next, Previous and Exit are never disabled. Leaving while the answer is recording saves it first, then moves;
+   * leaving while the segment plays stops it (the Start already counted as an attempt). */
+  const leave = (go: () => void) => {
+    const ph = phaseRef.current;
+    if (page?.kind === "segment" && ph === "recording") { pendingNav.current = go; finishAttempt(); return; }
+    if (page?.kind === "segment" && ph === "uploading" && !error) { pendingNav.current = go; return; }
+    navSeq.current += 1;
+    pendingNav.current = null;
+    audioRef.current?.pause();
+    hlsRef.current?.destroy();
+    hlsRef.current = null;
+    afterIntro.current = null;
+    setIntro(false);
+    exampleClip.current?.pause();
+    exampleClip.current = null;
+    if (recRef.current && recRef.current.state !== "inactive") { recRef.current.onstop = null; recRef.current.stop(); }
+    stopMeter();
+    stopTimer();
+    setPhase("idle");
+    go();
+  };
+
+  const exitTest = () => {
+    setExitAsk(false);
+    leave(() => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      router.push(st?.kind === "mock" ? "/mock-tests" : "/dialogues");
+    });
   };
 
   const retryUpload = () => { if (uploaderRef.current) finishUpload(uploaderRef.current, recRef.current?.mimeType || "audio/webm"); };
@@ -564,11 +608,13 @@ export default function Player() {
 
   const allSegs = st.dialogues.flatMap((d) => d.segments);
   const unanswered = allSegs.filter((s) => !s.answered).length;
-  const locked = phase !== "idle";  // no navigation while listening, recording or saving
-  const maxRepeats = st.config.max_repeats_per_dialogue;
-  const canRepeat = !!curDlg && curDlg.repeats_used < maxRepeats;
+  const maxRepeats = st.config.max_repeats_per_dialogue;  // null: no limit
+  const freeRepeats = st.config.free_repeats_per_dialogue ?? 0;
+  const repeatPenalty = st.config.repeat_penalty ?? 0;
+  const canRepeat = !!curDlg && (maxRepeats === null || curDlg.repeats_used < maxRepeats);
+  const thisRepeatFree = !!curDlg && (curDlg.repeats_used < freeRepeats || repeatPenalty === 0);
+  const marks = `${repeatPenalty} mark${repeatPenalty === 1 ? "" : "s"}`;
   const canStart = !!cur && !cur.skipped && phase === "idle" && (cur.attempts === 0 || canRepeat);
-  const exampleDone = example.blob !== null;
   const limit = (st.config.time_limit_minutes ?? 0) * 60;
   const timer = clock === null ? "--:--:--" : hhmmss(limit > 0 ? limit - clock : clock);
 
@@ -577,17 +623,23 @@ export default function Player() {
   const pageLabel = (p: Page, i: number) => p.kind === "info1" ? "Information 1" : p.kind === "info2" ? "Information 2"
     : p.kind === "summary" ? (st.kind === "mock" ? "End of Test" : "End of Dialogue")
     // The segment's own number, as on the results page (it restarts in each dialogue of a mock test).
-    : `${st.dialogues.length > 1 ? `Dialogue ${p.d + 1}, ` : ""}Segment ${st.dialogues[p.d]?.segments[p.s]?.number ?? i - 1}`;
+    // NAATI shows just "Segment N"; in a two-dialogue mock the breadcrumb and the end-of-test list name the dialogue.
+    : `Segment ${st.dialogues[p.d]?.segments[p.s]?.number ?? i - 1}`;
   const title = pageLabel(page, idx);
+  const multi = st.dialogues.length > 1;
+  const section = multi && page.kind === "segment" ? `Dialogue ${page.d + 1}` : "Dialogue";
   const repeatRule = maxRepeats === 0 ? "Segments cannot be repeated in this test."
-    : `You are permitted ${maxRepeats === 1 ? "one segment repeat" : `${maxRepeats} segment repeats`} per dialogue without penalty.`;
+    : `You may repeat segments ${maxRepeats === null ? "as often as you like" : `up to ${maxRepeats} times per dialogue`}. `
+      + (repeatPenalty === 0 ? "Repeats carry no penalty."
+        : `${freeRepeats === 0 ? "Every repeat" : `The first ${freeRepeats === 1 ? "repeat" : `${freeRepeats} repeats`} in each dialogue ${freeRepeats === 1 ? "is" : "are"} free; every further repeat`} costs ${marks}.`);
+  const repeatShort = repeatPenalty === 0 ? "No penalty"
+    : freeRepeats === 0 ? `${marks} each` : `${freeRepeats === 1 ? "One" : freeRepeats} free per dialogue, then ${marks} each`;
   // From the example segment, go to the first unanswered segment (the start, or where a resumed test left off).
   const next = () => {
     if (page.kind !== "info2") return goTo(idx + 1);
     const at = st.current ? pages.findIndex((p) => p.kind === "segment" && st.dialogues[p.d].segments[p.s].segment_attempt_id === st.current!.segment_attempt_id) : -1;
     goTo(at >= 0 ? at : pages.length - 1);
   };
-  const nextDisabled = locked || (page.kind === "info2" && (!exampleDone || (!!st.config.camera?.required && !stream?.getVideoTracks().length)));
   const rowStatus = (p: Page, i: number) => {
     if (p.kind !== "segment") return "--";
     const s = st.dialogues[p.d].segments[p.s];
@@ -599,10 +651,11 @@ export default function Player() {
       {/* Hidden, control-less audio element: no seek bar, no download menu. */}
       <audio ref={audioRef} onEnded={onEnded} controls={false} controlsList="nodownload noplaybackrate" className="hidden"
         onTimeUpdate={(e) => { if (!afterIntro.current) setProgress(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0); }} />
-      <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan && phase === "idle"} crumb={st.title} pageNo={idx + 1} pageCount={pages.length}
+      <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan && phase === "idle"} crumb={st.title} section={section} pageNo={idx + 1} pageCount={pages.length}
         timer={timer} title={title} onHelp={() => setHelp(true)} cells={cells}
-        onPrev={idx > 0 ? () => goTo(idx - 1) : undefined} prevDisabled={locked}
-        onNext={page.kind !== "summary" ? next : undefined} nextDisabled={nextDisabled}
+        onPrev={idx > 0 ? () => leave(() => goTo(idx - 1)) : undefined}
+        onNext={page.kind !== "summary" ? () => leave(next) : undefined}
+        onExit={() => setExitAsk(true)}
         finish={page.kind === "summary" ? { onClick: () => setEndAsk(true) } : undefined}
         overlay={<>
 
@@ -625,20 +678,43 @@ export default function Player() {
         actions={<><ExamTextBtn onClick={() => setEndAsk(false)}>Cancel</ExamTextBtn><ExamPill onClick={submit} disabled={busy}>{busy ? "Submitting…" : "OK"}</ExamPill></>}>
         <div className="-my-2 max-h-[260px] overflow-y-auto">
           {pages.slice(0, -1).map((p, i) => (
-            <button key={i} onClick={() => { setEndAsk(false); goTo(i); }}
+            <Fragment key={i}>
+            {multi && p.kind === "segment" && p.s === 0 && (
+              <div className="border-b border-[var(--x-border)] px-9 pb-1.5 pt-3 text-[11px] font-semibold uppercase tracking-wide" style={{ color: XC.muted }}>Dialogue {p.d + 1}</div>
+            )}
+            <button onClick={() => { setEndAsk(false); goTo(i); }}
               className="flex w-full items-center gap-3 border-b border-[var(--x-border)] px-9 py-3 text-left text-[13px] hover:bg-[var(--x-hover)]">
               <RowIcon info={p.kind === "info1"} />
               <span className="flex-1">{pageLabel(p, i)}</span>
               <span className={rowStatus(p, i) === "Answered" ? "font-semibold" : ""} style={{ color: rowStatus(p, i) === "Answered" ? XC.accent : XC.muted }}>{rowStatus(p, i)}</span>
             </button>
+            </Fragment>
           ))}
         </div>
         {error && <div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
       </ExamModal>
 
-      <ExamModal open={repeatAsk} onClose={() => setRepeatAsk(false)} title="Repeat segment"
+      <ExamModal open={exitAsk} onClose={() => setExitAsk(false)} title={st.kind === "mock" ? "Exit the test?" : "Exit the dialogue?"}
+        actions={<><ExamTextBtn onClick={() => setExitAsk(false)}>Cancel</ExamTextBtn><ExamPill onClick={exitTest}>Exit</ExamPill></>}>
+        <p>Your answers so far are saved. You can come back and carry on where you left off at any time.</p>
+        <p className="mt-2">Your {st.kind === "mock" ? "test" : "dialogue"} is <b>only scored once you complete it</b>: go to the end and click <b>Finish</b>, then <b>OK</b>.</p>
+      </ExamModal>
+
+      {/* Worded as in the online test, with our penalty line under it. */}
+      <ExamModal open={repeatAsk} onClose={() => setRepeatAsk(false)}
+        title={(
+          <div className="flex items-center gap-8 border-b border-[var(--x-border)] px-8 py-6">
+            <div className="relative flex size-20 shrink-0 items-center justify-center">
+              <AlertTriangle className="size-9 fill-[#f5a623] text-white" strokeWidth={1.5} />
+              {["left-1 top-1", "right-2 top-2", "left-0 bottom-3", "right-1 bottom-4"].map((pos) => <span key={pos} className={`absolute ${pos} size-1 rounded-full bg-[#f5a623]`} />)}
+            </div>
+            <h2 className="text-[17px] font-light">Are you sure you want to repeat the segment? Your previous version will be permanently deleted.</h2>
+          </div>
+        )}
         actions={<><ExamTextBtn onClick={() => setRepeatAsk(false)}>Cancel</ExamTextBtn><ExamPill onClick={() => start(true)}>OK</ExamPill></>}>
-        <p>Do you want to hear this segment again? This uses your {maxRepeats === 1 ? "one repeat" : "repeat"} for this dialogue (without penalty). Only your new attempt will be kept.</p>
+        <p style={{ color: XC.muted }}>{thisRepeatFree
+          ? <>This repeat is <b style={{ color: XC.text }}>free</b> (no penalty).</>
+          : <>This repeat <b style={{ color: XC.text }}>costs {marks}</b> from this dialogue&apos;s score.</>}</p>
       </ExamModal>
 
       <ExamModal open={!!devicePrompt} onClose={() => setDevicePrompt(null)}
@@ -674,8 +750,9 @@ export default function Player() {
             <p><Rich text={st.kind === "mock" ? st.config.information_1 : st.config.information_1_practice} /></p>
             <div className="h-3" />
             <p>There are a number of segments in the dialogue{st.dialogues.length > 1 ? "s" : ""} which should be rendered from the source language to the target language.</p>
-            {maxRepeats > 0 && <p>If you would like to repeat a segment, click on <b>Finish attempt</b>, and the <b>Start</b> button again.</p>}
-            <p>{maxRepeats === 0 ? repeatRule : <>You are permitted <b>{maxRepeats === 1 ? "one segment repeat" : `${maxRepeats} segment repeats`} per dialogue without penalty</b>.</>}</p>
+            {maxRepeats !== 0 && <p>If you would like to repeat a segment, click on <b>Finish attempt</b>, and the <b>Start</b> button again.</p>}
+            <p><b>{repeatRule}</b></p>
+            <p>You can move between segments at any time with <b>Next</b> and <b>Previous</b>, and leave with <b>Exit</b> and come back later. Your {st.kind === "mock" ? "test" : "dialogue"} is scored only once you complete it with <b>Finish</b>.</p>
             <div className="h-3" />
             <p>Please click <b>Next</b> <InlineNext /> to start with the <b>example segment.</b></p>
           </div>
@@ -694,9 +771,9 @@ export default function Player() {
                 <p>Click the <b>Play</b> button after you have spoken and listen back to the audio to ensure your voice has been recorded.</p>
                 <p>(the Play button is only available on the example segment to test your microphone)</p>
                 <div className="h-4" />
-                {maxRepeats > 0 && <>
+                {maxRepeats !== 0 && <>
                   <p><b>Repeat</b>:</p>
-                  <p>You are able to repeat any segment before you begin speaking (<b>{maxRepeats === 1 ? "one repeat" : `${maxRepeats} repeats`} per dialogue without penalty</b>) to do this:</p>
+                  <p>You are able to repeat any segment (<b>{repeatShort}</b>). To do this:</p>
                   <ul className="list-disc pl-5"><li>Click on the <b>Start</b> button again</li></ul>
                   <div className="h-4" />
                 </>}
@@ -732,9 +809,9 @@ export default function Player() {
                   <li>Click <InlineBtn>Start</InlineBtn> and speak after the chime</li>
                   <li>Click <InlineBtn outline>Finish attempt</InlineBtn> to upload</li>
                 </ul>
-                {maxRepeats > 0 && <>
+                {maxRepeats !== 0 && <>
                   <p className="mt-8 font-bold">To repeat a segment</p>
-                  <p className="mt-1" style={{ color: XC.muted }}>({maxRepeats === 1 ? "One" : maxRepeats} per dialogue without penalty)</p>
+                  <p className="mt-1" style={{ color: XC.muted }}>({repeatShort})</p>
                   <ul className="mt-1 list-disc pl-5"><li>Click <InlineBtn>Start</InlineBtn> again</li></ul>
                 </>}
               </div>

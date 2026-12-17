@@ -30,7 +30,7 @@ def test_language_chosen_at_signup_and_changed_in_account(client):
     assert signup(client, language="hi")["language"] == "hi"
     assert client.patch("/api/me", json={"language": "vi"}).json()["language"] == "vi"
     assert client.patch("/api/me", json={"language": "xx"}).status_code == 400
-    assert client.patch("/api/me", json={"language": None}).json()["language"] is None
+    assert client.patch("/api/me", json={"language": None}).status_code == 400  # a student must keep a language
 
 
 def test_signup_rejects_unknown_language(client):
@@ -56,7 +56,11 @@ def test_library_and_mock_tests_default_to_the_students_language(client, db):
 def test_student_without_a_language_sees_everything(client, db):
     make_dialogue(db, key="fil-1", lote="fil")
     make_dialogue(db, key="ar-1", lote="ar")
-    signup(client)
+    me = signup(client)
+    # Signup now requires a language; accounts made before that may still have none.
+    from app.models import User
+    db.get(User, me["id"]).preferred_language_id = None
+    db.commit()
     assert len(client.get("/api/dialogues").json()) == 2
 
 

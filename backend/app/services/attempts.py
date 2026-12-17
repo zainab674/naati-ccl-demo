@@ -163,7 +163,9 @@ def state(ref: AttemptRef) -> dict:
         # Seconds since the attempt began, from the server clock (the player's countdown does not trust the device).
         "elapsed_seconds": int((utcnow() - started).total_seconds()) if started else 0,
         "config": {"time_limit_minutes": timer.get("mock_minutes" if ref.mock else "practice_minutes", 0),
-                   "max_repeats_per_dialogue": seg_cfg["max_repeats_per_dialogue"],
+                   "max_repeats_per_dialogue": seg_cfg.get("max_repeats_per_dialogue"),
+                   "free_repeats_per_dialogue": scoring_config().get("free_repeats_per_dialogue", 0),
+                   "repeat_penalty": scoring_config()["penalties"].get("repeat", 0),
                    "response_window_seconds": seg_cfg["response_window_seconds"],
                    "chime_seconds": seg_cfg.get("chime_seconds", 0.6), "camera": cfg.get("camera", {}),
                    "information_1": cfg["information_1"].strip(), "information_2": cfg["information_2"].strip(),
@@ -192,14 +194,16 @@ def register_play(db: Session, ref: AttemptRef, sa: SegmentAttempt) -> bool:
     """Start one attempt: count it server-side before any audio URL exists. Returns True when it is a repeat.
 
     The first Start on a segment is its attempt; every later Start (before or after Finish attempt) repeats the
-    segment and uses one of the dialogue's repeats (ccl.yaml max_repeats_per_dialogue)."""
+    segment. Repeats are unlimited unless ccl.yaml max_repeats_per_dialogue caps them; those beyond
+    scoring.yaml free_repeats_per_dialogue cost marks when the dialogue is scored."""
     require_in_progress(ref)
     if sa.skipped:
         raise HTTPException(409, "This segment was skipped")
     da = sa.dialogue_attempt
     is_repeat = sa.play_count > 0
-    if is_repeat and da.total_repeats >= ccl_config()["segment"]["max_repeats_per_dialogue"]:
-        raise HTTPException(409, "You have used the segment repeat allowed for this dialogue")
+    cap = ccl_config()["segment"].get("max_repeats_per_dialogue")
+    if is_repeat and cap is not None and da.total_repeats >= cap:
+        raise HTTPException(409, "You have used the segment repeats allowed for this dialogue")
     sa.play_count += 1
     if is_repeat:
         da.total_repeats += 1

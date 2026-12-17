@@ -82,7 +82,7 @@ def client():
 
 def signup(client, email="student@example.com", password="student-pass-1", **extra):
     body = {"first_name": "Sam", "last_name": "Student", "email": email, "password": password,
-            "accept_terms": True, **extra}
+            "accept_terms": True, "language": "fil", **extra}
     r = client.post("/api/auth/signup", json=body)
     assert r.status_code == 201, r.text
     return r.json()

@@ -3,6 +3,7 @@
     Accuracy & Completeness : omission / distortion x MU weight, insertion  (default -1 each)
     Language Quality        : per occurrence (default -0.5); pronunciation is review-only unless switched on
     Fluency                 : per occurrence (default -0.5); pauses and start delays come from audio analysis
+    Repeats                 : per segment repeat beyond free_repeats_per_dialogue (default -1), per dialogue
 An admin override replaces the computed deduction of one item. Scores are floored at 0.
 """
 from dataclasses import dataclass, field
@@ -49,6 +50,7 @@ class DialogueScore:
     score: float
     maximum: float
     passing: float
+    repeat_deduction: float = 0.0  # included in score, kept apart from the three criteria
 
     @property
     def passed(self) -> bool:
@@ -98,8 +100,17 @@ def segment_totals(items: list[Item], cfg: dict) -> tuple[Totals, list[ItemResul
     return t, results
 
 
+def penalised_repeats(repeats: int, cfg: dict) -> int:
+    """Repeats in one dialogue that cost marks: those beyond the free allowance."""
+    return max(0, repeats - int(cfg.get("free_repeats_per_dialogue", 0)))
+
+
+def repeat_deduction(repeats: int, cfg: dict) -> float:
+    return round(penalised_repeats(repeats, cfg) * float(cfg["penalties"].get("repeat", 0)), 2)
+
+
 def dialogue_score(segments: list[Totals], maximum: float, passing: float, cfg: dict,
-                   meaning_units: int | None = None) -> DialogueScore:
+                   meaning_units: int | None = None, repeats: int = 0) -> DialogueScore:
     total = Totals()
     for s in segments:
         total = total.add(s)
@@ -109,10 +120,11 @@ def dialogue_score(segments: list[Totals], maximum: float, passing: float, cfg: 
         # each MU error costs reference/meaning_units marks instead of 1.
         factor = float(norm["reference_meaning_units"]) / meaning_units
         total = Totals(round(total.accuracy * factor, 2), total.language, total.fluency)
-    score = maximum - total.total
+    rep = repeat_deduction(repeats, cfg)
+    score = maximum - total.total - rep
     if cfg.get("floor_at_zero", True):
         score = max(0.0, score)
-    return DialogueScore(total, round(score, 2), maximum, passing)
+    return DialogueScore(total, round(score, 2), maximum, passing, rep)
 
 
 def mock_score(dialogues: list[DialogueScore], pass_total: float) -> MockScore:

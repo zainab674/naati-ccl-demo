@@ -88,3 +88,10 @@ def test_fail_reasons_name_the_right_dialogue():
     dialogues = [dialogue_score([Totals(5, 0, 0)], 45, 29, CFG), dialogue_score([Totals(20, 0, 0)], 45, 29, CFG)]
     m = mock_score(dialogues, CFG["pass_total"])
     assert not any("Dialogue 1 scored" in r for r in m.reasons) and any("Dialogue 2 scored 25" in r for r in m.reasons)
+
+
+def test_repeats_beyond_the_free_one_cost_a_mark_each():
+    cfg = {**CFG, "free_repeats_per_dialogue": 1, "penalties": {**CFG["penalties"], "repeat": 1.0}}
+    assert dialogue_score([Totals(2, 0, 0)], 45, 29, cfg, repeats=1).score == 43   # the free repeat
+    d = dialogue_score([Totals(2, 0, 0)], 45, 29, cfg, repeats=4)
+    assert d.repeat_deduction == 3 and d.score == 40 and d.deductions.total == 2

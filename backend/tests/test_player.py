@@ -71,11 +71,12 @@ def test_play_limits_repeats_and_protected_media(student_client, db):
 
     p2 = student_client.post(f"/api/attempts/{aid}/segments/{sid}/play").json()
     assert p2["is_repeat"] is True and p2["attempts"] == 2 and p2["repeats_used"] == 1
-    # NAATI: one segment repeat per dialogue (ccl.yaml max_repeats_per_dialogue)
-    assert student_client.post(f"/api/attempts/{aid}/segments/{sid}/play").status_code == 409
-    assert db.query(RepeatEvent).count() == 1
+    # Repeats are unlimited (ccl.yaml max_repeats_per_dialogue: null); those beyond the free one cost marks.
+    p3 = student_client.post(f"/api/attempts/{aid}/segments/{sid}/play").json()
+    assert p3["is_repeat"] is True and p3["attempts"] == 3 and p3["repeats_used"] == 2
+    assert db.query(RepeatEvent).count() == 2
     db.expire_all()
-    assert db.scalar(select(DialogueAttempt)).total_repeats == 1
+    assert db.scalar(select(DialogueAttempt)).total_repeats == 2
 
 
 def test_chunked_recording_upload_and_playback(student_client, db):
@@ -190,11 +191,11 @@ def test_repeat_after_finish_keeps_only_the_last_attempt(student_client, db):
     assert get_storage().get(first_key) is None  # the earlier attempt is not kept
     seg = student_client.get(f"/api/attempts/{aid}/state").json()["dialogues"][0]
     assert seg["repeats_used"] == 1 and seg["segments"][0]["attempts"] == 2
-    # The repeat is per dialogue: segment 2 can be attempted once but not repeated.
+    # Repeats count per dialogue: segment 2 can be repeated too (the dialogue's second repeat).
     student_client.post(f"/api/attempts/{aid}/segments/{s2}/play")
-    assert student_client.post(f"/api/attempts/{aid}/segments/{s2}/play").status_code == 409
+    assert student_client.post(f"/api/attempts/{aid}/segments/{s2}/play").status_code == 200
     db.expire_all()
-    assert db.query(RepeatEvent).count() == 1
+    assert db.query(RepeatEvent).count() == 2
 
 
 def test_repeats_per_dialogue_is_configurable(student_client, db, monkeypatch):

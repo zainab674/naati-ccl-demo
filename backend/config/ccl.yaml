@@ -13,7 +13,8 @@ dashboard:
 segment:
   # As in the NAATI test: each press of Start is one attempt (hear the segment, speak after the chime, Finish
   # attempt). Pressing Start again repeats the segment; only the last attempt's recording is kept and scored.
-  max_repeats_per_dialogue: 1 # NAATI allows one segment repeat per dialogue without penalty; each is a RepeatEvent
+  # Each repeat is a RepeatEvent. The free repeats and the penalty for further ones are in scoring.yaml.
+  max_repeats_per_dialogue: null # null = no limit (client, 2026-12-15); a number caps the repeats per dialogue
   response_window_seconds: 45 # recording stops automatically after this
   chime_seconds: 0.6          # chime appended to each segment's audio; recording starts when it ends
 

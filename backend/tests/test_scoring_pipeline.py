@@ -170,7 +170,7 @@ def test_results_payload(student_client, db, answer_audio):
     jobs.run_until_empty()
     r = student_client.get(f"/api/attempts/{aid}/results").json()
     assert r["scoring_status"] == "Completed" and r["total_score"] == 41.5 and r["result"] == "Pass"
-    assert r["deductions"] == {"accuracy": 3, "language": 0, "fluency": 0.5, "total": 3.5}
+    assert r["deductions"] == {"accuracy": 3, "language": 0, "fluency": 0.5, "repeats": 0, "total": 3.5}
     assert r["demo_scoring"] is True
     seg = r["dialogues"][0]["segments"][0]
     assert seg["transcript"] == "Reference 1.1" and seg["source_transcript"] == "Source transcript 1"
@@ -179,3 +179,9 @@ def test_results_payload(student_client, db, answer_audio):
     assert seg["fluency"][0]["type"] == "Pause" and seg["has_recording"]
     assert "stt_words" not in seg  # admin-only detail
     assert r["history"][0]["id"] == aid
+    summary = r["summary"]  # one short summary per criterion, built from the errors already marked
+    assert summary["accuracy"]["band"] == "fair" and "3 omissions" in summary["accuracy"]["text"]
+    assert summary["language"]["band"] == "strong" and summary["language"]["error_count"] == 0
+    assert summary["fluency"]["band"] == "good" and "long pause" in summary["fluency"]["text"]
+    assert summary["repeats"] == {"count": 0, "penalised": 0, "text": summary["repeats"]["text"]}
+    assert r["dialogues"][0]["summary"] == summary

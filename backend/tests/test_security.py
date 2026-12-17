@@ -43,7 +43,7 @@ def test_security_headers_and_cookie_flags(client):
     r = client.get("/api/health")
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["cache-control"] == "no-store"
     r = client.post("/api/auth/signup", json={"first_name": "A", "email": "c@example.com", "password": "longenough1",
-                                              "accept_terms": True})
+                                              "accept_terms": True, "language": "fil"})
     cookie = r.headers["set-cookie"].lower()
     assert "httponly" in cookie and "samesite=lax" in cookie
 
