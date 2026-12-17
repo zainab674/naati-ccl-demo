@@ -100,7 +100,7 @@ export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, 
   return (
     <div className="exam flex h-screen flex-col text-[14px]" style={{ ...modeStyle(mode), background: v("bg"), color: v("text") }}
       onContextMenu={(e) => e.preventDefault()}>
-      <header className="flex h-[70px] shrink-0 items-center justify-between px-5" style={{ background: v("head"), borderBottom: `4px solid ${v("line")}` }}>
+      <header className="flex h-[70px] shrink-0 items-center justify-between px-5 short:h-[52px]" style={{ background: v("head"), borderBottom: `4px solid ${v("line")}` }}>
         <Logo compact light={mode !== "default"} />
         {user && (
           <div className="relative flex items-center gap-3">
@@ -132,7 +132,7 @@ export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, 
           </div>
         )}
       </header>
-      <div className="flex h-10 shrink-0 items-center justify-between px-2.5 text-[13px]" style={{ borderBottom: `1px solid ${v("border")}` }}>
+      <div className="flex h-10 shrink-0 items-center justify-between px-2.5 text-[13px] short:h-8" style={{ borderBottom: `1px solid ${v("border")}` }}>
         <div className="flex min-w-0 items-center gap-2">
           <span className="max-w-[16ch] truncate">{crumb}</span><span style={{ color: v("muted") }}>/</span><span>{section}</span>
         </div>
@@ -146,12 +146,12 @@ export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, 
           <div className="flex items-center gap-1.5 font-semibold tabular-nums"><Timer className="size-4" /> {timer}</div>
         </div>
       </div>
-      <div className="flex h-[50px] shrink-0 items-center justify-between px-4 sm:px-10" style={{ borderBottom: `1px solid ${v("border")}` }}>
+      <div className="flex h-[50px] shrink-0 items-center justify-between px-4 sm:px-10 short:h-10" style={{ borderBottom: `1px solid ${v("border")}` }}>
         <h1 className="text-[15px] font-semibold">{title}</h1>
         <button onClick={onHelp} className="inline-flex items-center gap-2 text-[13px] font-semibold hover:underline"><CircleHelp className="size-4" /> Help</button>
       </div>
       <div className="relative min-h-0 flex-1">
-        <main ref={main} className="h-full overflow-y-auto px-4 py-7 sm:px-10">{children}</main>
+        <main ref={main} className="h-full overflow-y-auto px-4 py-7 sm:px-10 short:py-3">{children}</main>
         {more && (
           <button onClick={() => main.current?.scrollBy({ top: main.current.clientHeight * 0.8, behavior: "smooth" })} aria-label="Scroll down"
             className="absolute bottom-3 right-6 flex size-10 items-center justify-center rounded-full opacity-75 shadow hover:opacity-100"
@@ -168,7 +168,7 @@ export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, 
             }} />
           ))}
         </div>
-        <div className="flex h-[60px] items-center justify-end gap-6 px-4 sm:px-10" style={{ borderTop: `1px solid ${v("border")}` }}>
+        <div className="flex h-[60px] items-center justify-end gap-6 px-4 sm:px-10 short:h-[52px]" style={{ borderTop: `1px solid ${v("border")}` }}>
           {onExit && (
             <button onClick={onExit} className="mr-auto inline-flex items-center gap-2 text-[13px] font-semibold hover:underline">
               <LogOut className="size-4" /> Exit</button>
@@ -301,7 +301,7 @@ export function ExamHeading({ children, upper }: { children: ReactNode; upper?: 
 
 /** The look of a button, used inside instructions ("Click [Start] and speak after the chime"). */
 export function InlineBtn({ children, outline }: { children: ReactNode; outline?: boolean }) {
-  return <span className="mx-2 inline-flex h-[50px] items-center justify-center rounded-[25px] px-7 align-middle text-[15px] font-semibold"
+  return <span className="mx-2 inline-flex h-[50px] short:h-10 items-center justify-center rounded-[25px] px-7 align-middle text-[15px] font-semibold"
     style={outline ? { border: `1px solid ${v("outline")}`, background: v("bg") } : { background: v("accent"), color: v("on-accent") }}>{children}</span>;
 }
 
@@ -372,7 +372,7 @@ export function WebcamBox({ stream, recording, issue, onRetry, onTurnOff }: {
     if (ref.current) ref.current.srcObject = hasVideo ? stream : null;
   }, [stream, hasVideo]);
   return (
-    <div className="relative mx-auto flex aspect-[4/3] w-full max-w-[320px] items-center justify-center overflow-hidden rounded border-2"
+    <div className="relative mx-auto flex aspect-[4/3] h-[clamp(96px,calc(100dvh-540px),240px)] max-w-full items-center justify-center overflow-hidden rounded border-2 short:h-[clamp(72px,calc(100dvh-405px),240px)]"
       style={{ background: v("panel"), borderColor: recording ? v("rec") : v("off") }}>
       {hasVideo
         ? <>
@@ -401,7 +401,7 @@ export function SourceWave({ src, progress, volume, onVolume }: { src: string | 
   return (
     <div>
       <Volume2 className="mb-1 ml-[5px] size-4" />
-      <div className="flex h-16 items-stretch">
+      <div className="flex h-16 items-stretch short:h-12">
         <div className="flex w-6 shrink-0 justify-center py-1.5" style={{ background: v("panel") }}>
           <input type="range" min={0} max={1} step={0.05} value={volume} onChange={(e) => onVolume(Number(e.target.value))}
             aria-label="Volume" className="h-full" style={{ writingMode: "vertical-lr", direction: "rtl", accentColor: v("accent") }} />
@@ -448,7 +448,7 @@ export function MicWave({ samplesRef, capacity, recording, tick }: {
     });
     g.stroke();
   }, [samplesRef, capacity, recording, tick]);
-  return <div className="ml-6 h-16 overflow-hidden" style={{ background: v("track") }}><canvas ref={canvas} className="size-full" /></div>;
+  return <div className="ml-6 h-16 overflow-hidden short:h-12" style={{ background: v("track") }}><canvas ref={canvas} className="size-full" /></div>;
 }
 
 // ------------------------------------------------------------------ popups

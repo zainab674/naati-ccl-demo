@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* Short screens (laptops, browsers with toolbars): the test player tightens so a whole page fits without scrolling. */
+@custom-variant short (@media (max-height: 900px));
+
 @theme inline {
   /* One family everywhere, matching edubenchmark.com. serif/display stay as aliases so older classes still render. */
   --font-sans: var(--font-open-sans), Arial, Helvetica, sans-serif;

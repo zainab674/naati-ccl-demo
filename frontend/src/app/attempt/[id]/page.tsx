@@ -744,9 +744,9 @@ export default function Player() {
         </>}>
 
         {page.kind === "info1" && (
-          <div className="max-w-4xl space-y-3 leading-[27px]">
+          <div className="max-w-4xl space-y-3 leading-[27px] short:space-y-2 short:leading-[24px]">
             <ExamHeading upper>Information for candidates</ExamHeading>
-            <div className="h-3" />
+            <div className="h-3 short:h-0" />
             <p><Rich text={st.kind === "mock" ? st.config.information_1 : st.config.information_1_practice} /></p>
             <div className="h-3" />
             <p>There are a number of segments in the dialogue{st.dialogues.length > 1 ? "s" : ""} which should be rendered from the source language to the target language.</p>
@@ -761,24 +761,24 @@ export default function Player() {
         {page.kind === "info2" && (
           <TwoColumns
             left={(
-              <div className="space-y-2.5 leading-[27px]">
+              <div className="space-y-1.5 leading-[24px] short:space-y-0.5 short:text-[13px] short:leading-[20px]">
                 <ExamHeading upper>Example segment</ExamHeading>
-                <div className="h-2" />
+                <div className="h-2 short:h-0" />
                 <p><Rich text={st.config.information_2} /></p>
                 <p>Click on <b>Start</b> below the audio, to hear the segment and test your microphone and camera.</p>
                 <p>You should be able to see yourself, and notice soundwaves when you start speaking after the chime.{!st.config.camera?.required && <> The camera is optional in this practice platform.</>}</p>
                 <p>Click on <b>Finish attempt</b>, to upload.</p>
                 <p>Click the <b>Play</b> button after you have spoken and listen back to the audio to ensure your voice has been recorded.</p>
                 <p>(the Play button is only available on the example segment to test your microphone)</p>
-                <div className="h-4" />
+                <div className="h-2 short:h-0" />
                 {maxRepeats !== 0 && <>
                   <p><b>Repeat</b>:</p>
                   <p>You are able to repeat any segment (<b>{repeatShort}</b>). To do this:</p>
                   <ul className="list-disc pl-5"><li>Click on the <b>Start</b> button again</li></ul>
-                  <div className="h-4" />
+                  <div className="h-2 short:h-0" />
                 </>}
                 <p>Click <b>Next</b> <InlineNext /> to move on</p>
-                {st.step !== "info1" && st.step !== "info2" && <p className="rounded bg-amber-50 p-3 text-[13px] text-amber-800">Welcome back. Check your equipment again, then click Next to continue where you left off.</p>}
+                {st.step !== "info1" && st.step !== "info2" && <p className="rounded bg-amber-50 p-3 text-[13px] text-amber-800 short:px-2 short:py-1 short:text-[12px] short:leading-[16px]">Welcome back. Check your equipment again, then click Next to continue where you left off.</p>}
               </div>
             )}
             right={(
@@ -802,15 +802,15 @@ export default function Player() {
         {page.kind === "segment" && cur && curDlg && (
           <TwoColumns
             left={(
-              <div className="leading-[27px]">
+              <div className="leading-[27px] short:leading-[24px]">
                 <ExamHeading>{curDlg.lote} CCL test</ExamHeading>
-                <p className="mt-10 font-bold">To hear the segment</p>
+                <p className="mt-10 font-bold short:mt-4">To hear the segment</p>
                 <ul className="mt-1 list-disc space-y-1 pl-5">
                   <li>Click <InlineBtn>Start</InlineBtn> and speak after the chime</li>
                   <li>Click <InlineBtn outline>Finish attempt</InlineBtn> to upload</li>
                 </ul>
                 {maxRepeats !== 0 && <>
-                  <p className="mt-8 font-bold">To repeat a segment</p>
+                  <p className="mt-8 font-bold short:mt-4">To repeat a segment</p>
                   <p className="mt-1" style={{ color: XC.muted }}>({repeatShort})</p>
                   <ul className="mt-1 list-disc pl-5"><li>Click <InlineBtn>Start</InlineBtn> again</li></ul>
                 </>}
@@ -843,9 +843,9 @@ export default function Player() {
         )}
 
         {page.kind === "summary" && (
-          <div className="max-w-4xl space-y-3 leading-[27px]">
+          <div className="max-w-4xl space-y-3 leading-[27px] short:space-y-2">
             <ExamHeading upper>{st.kind === "mock" ? "End of test" : "End of practice dialogue"}</ExamHeading>
-            <div className="h-8" />
+            <div className="h-8 short:h-2" />
             <p className="text-[16px]">Please click on <InlineFinish /> at the bottom of the screen to end the {st.kind === "mock" ? "test" : "practice test"}.</p>
             <p className="text-[16px]">You will be shown a list of the dialogue segments.</p>
             <p className="text-[16px]">Please make sure every segment is marked &quot;Answered&quot;</p>
@@ -862,9 +862,9 @@ export default function Player() {
 
 function TwoColumns({ left, right, notes }: { left: ReactNode; right: ReactNode; notes: ReactNode }) {
   return (
-    <div className="grid gap-10 lg:grid-cols-2">
+    <div className="grid gap-10 lg:grid-cols-2 short:gap-6">
       <div>{left}</div>
-      <div className="space-y-3">{right}<div className="space-y-2">{notes}</div></div>
+      <div className="space-y-3 short:space-y-1">{right}<div className="space-y-2">{notes}</div></div>
     </div>
   );
 }
@@ -876,10 +876,10 @@ function MediaPanel({ stream, recording, progress, waveformSrc, volume, onVolume
   return (
     <div>
       <WebcamBox stream={stream} recording={recording} issue={cameraIssue} onRetry={onCameraRetry} onTurnOff={onCameraOff} />
-      <div className="mt-5"><SourceWave src={waveformSrc} progress={progress} volume={volume} onVolume={onVolume} /></div>
+      <div className="mt-5 short:mt-1.5"><SourceWave src={waveformSrc} progress={progress} volume={volume} onVolume={onVolume} /></div>
       <div className="mt-1"><MicWave samplesRef={samplesRef} capacity={capacity} recording={recording} tick={tick} /></div>
-      <div className="ml-6 mt-2 flex justify-between text-[13px] tabular-nums"><span>0:00</span><span>{timeLabel}</span></div>
-      <div className="mt-2 flex items-center gap-3">
+      <div className="ml-6 mt-2 flex justify-between text-[13px] tabular-nums short:mt-0.5"><span>0:00</span><span>{timeLabel}</span></div>
+      <div className="mt-2 flex items-center gap-3 short:mt-1">
         <div className="flex flex-1 flex-wrap items-center justify-center gap-3">{children}</div>
         <KeyboardHint />
       </div>
