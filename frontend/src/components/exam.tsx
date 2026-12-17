@@ -25,17 +25,17 @@ const MODES: Record<ViewMode, Record<string, string>> = {
   default: {
     bg: "#ffffff", text: "#282c2e", head: "#ffffff", line: "var(--color-brand-600)", accent: "var(--color-brand-600)", "on-accent": "#ffffff",
     heading: "var(--color-brand-600)", border: "#e3e4e4", panel: "#f2f2f2", track: "#ececec", strip: "var(--color-brand-300)", todo: "#eceeee",
-    muted: "#535658", outline: "#3c3d3f", off: "#d4d5d5", wave: "#9a9c9d", hover: "#f6f7f7", finish: "var(--color-brand-800)",
+    muted: "#535658", outline: "#3c3d3f", off: "#d4d5d5", wave: "#9a9c9d", hover: "#f6f7f7", finish: "var(--color-brand-800)", rec: "#e11d48",
   },
   dark: {
     bg: "#282c2e", text: "#eeeeef", head: "#35393b", line: "var(--color-brand-500)", accent: "var(--color-brand-600)", "on-accent": "#ffffff",
     heading: "var(--color-brand-400)", border: "#43484a", panel: "#35393b", track: "#3a3e40", strip: "var(--color-brand-700)", todo: "#43484a",
-    muted: "#b9bbbc", outline: "#eeeeef", off: "#5b6062", wave: "#8c9091", hover: "#33373a", finish: "var(--color-brand-700)",
+    muted: "#b9bbbc", outline: "#eeeeef", off: "#5b6062", wave: "#8c9091", hover: "#33373a", finish: "var(--color-brand-700)", rec: "#f43f5e",
   },
   contrast: {
     bg: "#000000", text: "#ffffff", head: "#000000", line: "#ffffff", accent: "#ffff00", "on-accent": "#000000", heading: "#ffff00",
     border: "#ffffff", panel: "#3a3e40", track: "#3a3e40", strip: "#00e5ff", todo: "#000000", muted: "#ffffff", outline: "#ffffff",
-    off: "#6d7072", wave: "#c3c5c5", hover: "#1c1c1c", finish: "#ff4d4d",
+    off: "#6d7072", wave: "#c3c5c5", hover: "#1c1c1c", finish: "#ff4d4d", rec: "#ff4d4d",
   },
 };
 const MODE_KEY = "exam-view-mode";
@@ -373,7 +373,7 @@ export function WebcamBox({ stream, recording, issue, onRetry, onTurnOff }: {
   }, [stream, hasVideo]);
   return (
     <div className="relative mx-auto flex aspect-[4/3] w-full max-w-[320px] items-center justify-center overflow-hidden rounded border-2"
-      style={{ background: v("panel"), borderColor: recording ? "#f43f5e" : v("off") }}>
+      style={{ background: v("panel"), borderColor: recording ? v("rec") : v("off") }}>
       {hasVideo
         ? <>
             <video ref={ref} autoPlay muted playsInline className="size-full -scale-x-100 object-cover" />
@@ -436,7 +436,8 @@ export function MicWave({ samplesRef, capacity, recording, tick }: {
     const g = c.getContext("2d")!;
     g.clearRect(0, 0, w, h);
     const s = samplesRef.current ?? [];
-    g.strokeStyle = recording ? examColor(c, "accent", "#17805f") : examColor(c, "wave", "#9a9c9d");
+    // Red while recording, as in the online test (client, 2026-12-17).
+    g.strokeStyle = recording ? examColor(c, "rec", "#e11d48") : examColor(c, "wave", "#9a9c9d");
     g.lineWidth = devicePixelRatio * 1.5;
     g.beginPath();
     const step = w / capacity;
