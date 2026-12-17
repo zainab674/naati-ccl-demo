@@ -84,8 +84,11 @@ export default function PlansPage() {
         {creating ? (
           <NewPlan onCancel={() => setCreating(false)} onCreated={(plans, id) => { replace(plans); setSelected(id); setCreating(false); }} />
         ) : plan ? (
-          <PlanEditor key={plan.id} plan={plan} checkoutMode={data.checkout_mode} stripeConfigured={data.stripe_configured}
-            onSaved={replace} onDeleted={(plans) => { replace(plans); setSelected(plans[0]?.id ?? null); }} />
+          <div className="min-w-0 space-y-6">
+            <PlanEditor key={plan.id} plan={plan} checkoutMode={data.checkout_mode} stripeConfigured={data.stripe_configured}
+              onSaved={replace} onDeleted={(plans) => { replace(plans); setSelected(plans[0]?.id ?? null); }} />
+            <PlanContent key={`c-${plan.id}`} plan={plan} />
+          </div>
         ) : null}
       </div>
     </div>
@@ -263,6 +266,85 @@ function PlanEditor({ plan, checkoutMode, stripeConfigured, onSaved, onDeleted }
           }}><Trash2 className="size-4" /> Delete plan</Button>
       </div>
       {plan.used && <p className="-mt-3 text-right text-xs text-slate-500">Plans students have bought can be hidden but not deleted.</p>}
+    </Card>
+  );
+}
+
+type ContentItem = { id: string; title: string; status: string; access: "free" | "all" | "this" | "other"; language: string | null; plans: string[] };
+type ContentData = { content: Record<string, ContentItem[]>; groups: Record<string, string> };
+
+/** What this plan unlocks: tick courses, mock tests, dialogues and resources. An item can be in several plans. */
+function PlanContent({ plan }: { plan: AdminPlan }) {
+  const [data, setData] = useState<ContentData | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+  const [q, setQ] = useState("");
+
+  useEffect(() => {
+    api<ContentData>(`/admin/plans/${plan.id}/content`).then(setData).catch((e) => setError((e as Error).message));
+  }, [plan.id]);
+
+  const toggle = async (kind: string, ids: string[], included: boolean) => {
+    if (!ids.length) return;
+    setBusy(`${kind}:${ids.length === 1 ? ids[0] : "all"}`); setError("");
+    try {
+      const r = await api<{ content: ContentData["content"] }>(`/admin/plans/${plan.id}/content`, { method: "POST", json: { kind, ids, included } });
+      setData((d) => (d ? { ...d, content: r.content } : d));
+    } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
+  };
+
+  if (!data) return <Card className="p-5">{error ? <ErrorNote>{error}</ErrorNote> : <Spinner label="Loading content" />}</Card>;
+  const needle = q.trim().toLowerCase();
+
+  return (
+    <Card className="space-y-5 p-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">What {plan.name} unlocks</h3>
+          <p className="mt-1 text-sm text-slate-500">Tick the courses, mock tests, dialogues and resources students on this plan can open.
+            One item can be in several plans: ticking it here keeps its other plans. Free items are open to everyone.</p>
+        </div>
+        <input className={`${inputClass} max-w-xs`} placeholder="Search by title" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search content" />
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {Object.entries(data.groups).map(([kind, label]) => {
+        const items = (data.content[kind] ?? []).filter((i) => !needle || i.title.toLowerCase().includes(needle));
+        const inPlan = (i: ContentItem) => i.access !== "other";
+        const notIn = items.filter((i) => !inPlan(i)).map((i) => i.id);
+        const removable = items.filter((i) => i.access === "this" || i.access === "all").map((i) => i.id);
+        return (
+          <section key={kind}>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-semibold text-ink">{label} <span className="text-sm font-normal text-slate-500">
+                {(data.content[kind] ?? []).filter(inPlan).length} of {(data.content[kind] ?? []).length} included</span></h4>
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" disabled={!notIn.length} loading={busy === `${kind}:all`} onClick={() => toggle(kind, notIn, true)}>Add all</Button>
+                <Button size="sm" variant="ghost" disabled={!removable.length} onClick={() => {
+                  if (confirm(`Remove ${removable.length} item(s) from ${plan.name}?`)) toggle(kind, removable, false);
+                }}>Remove all</Button>
+              </div>
+            </div>
+            {items.length === 0 ? <p className="text-sm text-slate-500">{needle ? "No matches." : "Nothing yet."}</p> : (
+              <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto rounded-lg ring-1 ring-slate-200">
+                {items.map((i) => (
+                  <li key={i.id}>
+                    <label className={`flex items-center gap-3 px-3 py-2 text-sm ${i.access === "free" ? "cursor-default" : "cursor-pointer hover:bg-slate-50"}`}>
+                      <input type="checkbox" className="size-4 accent-brand-600" checked={inPlan(i)} disabled={i.access === "free" || busy !== ""}
+                        onChange={(e) => toggle(kind, [i.id], e.target.checked)} />
+                      <span className="min-w-0 flex-1 truncate text-ink">{i.title}</span>
+                      {i.language && <span className="hidden text-xs text-slate-500 sm:inline">{i.language}</span>}
+                      {i.status !== "Published" && <Badge>{i.status}</Badge>}
+                      {i.access === "free" ? <Badge tone="brand">Free for everyone</Badge>
+                        : i.access === "all" ? <Badge tone="green">All paid plans</Badge>
+                        : <Badge tone={i.access === "this" ? "green" : undefined}>{i.plans.join(" / ")}</Badge>}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
     </Card>
   );
 }

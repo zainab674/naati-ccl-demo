@@ -76,3 +76,36 @@ def test_seed_keeps_the_admins_stripe_price(admin_client, db, monkeypatch):
 def test_only_admins_manage_plans(client, db):
     signup(client)
     assert client.get("/api/admin/plans").status_code == 403
+
+
+def test_plan_content_add_and_remove_keeps_other_plans(admin_client, db):
+    from .factories import make_dialogue
+    d = make_dialogue(db, key="plan-content-dlg")
+    plans = _plans(admin_client)
+    ss, co = plans["self-study"], plans["coaching"]
+
+    def access(plan):
+        items = admin_client.get(f"/api/admin/plans/{plan['id']}/content").json()["content"]["dialogue"]
+        return next(i["access"] for i in items if i["id"] == str(d.id))
+
+    assert access(ss) == "all" and access(co) == "all"  # any paid plan opens it
+    # Taking it out of Coaching leaves every other plan.
+    r = admin_client.post(f"/api/admin/plans/{co['id']}/content", json={"kind": "dialogue", "ids": [str(d.id)], "included": False})
+    assert r.status_code == 200, r.text
+    db.refresh(d)
+    assert "coaching" not in d.plan_keys and "self-study" in d.plan_keys
+    assert access(co) == "other" and access(ss) == "this"
+    # Adding it back: both plans unlock it (one item, several plans).
+    admin_client.post(f"/api/admin/plans/{co['id']}/content", json={"kind": "dialogue", "ids": [str(d.id)], "included": True})
+    db.refresh(d)
+    assert {"coaching", "self-study"} <= set(d.plan_keys)
+    # Removing it from its only plan is refused (it would open for every plan).
+    for other in [k for k in d.plan_keys if k != "coaching"]:
+        pid = plans[other]["id"] if other in plans else None
+        if pid:
+            admin_client.post(f"/api/admin/plans/{pid}/content", json={"kind": "dialogue", "ids": [str(d.id)], "included": False})
+    db.refresh(d)
+    assert d.plan_keys == ["coaching"]
+    r = admin_client.post(f"/api/admin/plans/{co['id']}/content", json={"kind": "dialogue", "ids": [str(d.id)], "included": False})
+    assert r.status_code == 409
+    assert admin_client.post(f"/api/admin/plans/{co['id']}/content", json={"kind": "nope", "ids": [str(d.id)], "included": True}).status_code == 400

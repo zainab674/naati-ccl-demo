@@ -204,3 +204,40 @@ def test_email(body: TestIn, cu: CurrentUser = Depends(require_admin), db: Sessi
     ratelimit.enforce(f"email-test:{cu.id}", 5)
     entry = send_template(db, "test", str(body.to), {}, user_id=cu.id)
     return {"ok": entry.status.value == "sent", "provider": entry.provider, "error": entry.error}
+
+
+# ------------------------------------------------------------------ scores shown to students
+
+class ScoresIn(BaseModel):
+    mode: str = Field(pattern=r"^(all|chosen)$")
+    languages: list[str] = Field(default_factory=list, max_length=200)
+
+
+def scores_dict(db: Session) -> dict:
+    from sqlalchemy import select
+
+    from ..models import LanguagePair
+    from ..services import score_visibility as gate
+
+    value = {**gate.DEFAULT_SETTING, **platform.get_value(db, gate.SETTING_KEY)}
+    lotes = {p.lote.code: p.lote.name for p in db.scalars(select(LanguagePair)) if p.lote}
+    return {"mode": value["mode"], "languages": sorted(value.get("languages") or []),
+            "validated_by_report": sorted(gate.yaml_languages()),
+            "options": [{"code": c, "name": n} for c, n in sorted(lotes.items(), key=lambda x: x[1])]}
+
+
+@admin.get("/scores")
+def get_scores(db: Session = Depends(get_db)):
+    """Whether students see estimated scores (totals, deductions, Pass/Fail), for every language or chosen ones."""
+    return scores_dict(db)
+
+
+@admin.put("/scores")
+def save_scores(body: ScoresIn, cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..services import score_visibility as gate
+
+    codes = sorted({c.strip().lower() for c in body.languages if c.strip()})
+    platform.set_value(db, gate.SETTING_KEY, {"mode": body.mode, "languages": codes}, cu.id)
+    db.commit()
+    gate.forget_admin_setting()
+    return scores_dict(db)

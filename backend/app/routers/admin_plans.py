@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import CurrentUser, require_admin
-from ..models import Payment, Plan, Subscription, User
+from ..models import Course, Dialogue, MockTest, Payment, Plan, Resource, Subscription, User
 from ..seed import PLANS_SETTING
 from ..services import billing, platform
-from ..services.plan_access import forget_plan
+from ..services.plan_access import clean_keys, forget_plan
 from ..settings import get_settings
 
 router = APIRouter(prefix="/api/admin/plans", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -174,6 +174,90 @@ def check_price(plan_id: uuid.UUID, db: Session = Depends(get_db)):
     return {"amount": billing.format_amount(price.unit_amount, price.currency, interval),
             "recurring": bool(interval), "active": bool(price.active),
             "matches_checkout_mode": bool(interval) == (get_settings().stripe_checkout_mode == "subscription")}
+
+
+# ------------------------------------------------------------------ what a plan unlocks
+
+CONTENT = {"course": (Course, "Courses"), "mock_test": (MockTest, "Mock tests"), "dialogue": (Dialogue, "Practice dialogues"),
+           "resource": (Resource, "Resources")}
+
+
+def _access(obj, key: str) -> str:
+    """free: everyone has it | all: any paid plan | this: this plan, maybe others too | other: other plans only."""
+    if obj.is_free:
+        return "free"
+    if not obj.plan_keys:
+        return "all"
+    return "this" if key in obj.plan_keys else "other"
+
+
+def _content(db: Session, p: Plan) -> dict:
+    names = {x.key: x.name for x in db.scalars(select(Plan))}
+    out = {}
+    for kind, (model, _) in CONTENT.items():
+        rows = db.scalars(select(model).order_by(model.sort_order, model.title)).all()
+        out[kind] = [{
+            "id": str(o.id), "title": o.title, "status": o.status.value, "access": _access(o, p.key),
+            "language": o.language_pair.lote.name if getattr(o, "language_pair", None) else None,
+            "plans": [names.get(k, k) for k in (o.plan_keys or [])],
+        } for o in rows]
+    return out
+
+
+@router.get("/{plan_id}/content")
+def plan_content(plan_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Every course, mock test, dialogue and resource, and whether this plan unlocks it."""
+    p = db.get(Plan, plan_id) or _missing()
+    return {"content": _content(db, p), "groups": {k: label for k, (_, label) in CONTENT.items()}}
+
+
+class ContentIn(BaseModel):
+    kind: str
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=2000)
+    included: bool
+
+
+@router.post("/{plan_id}/content")
+def set_plan_content(plan_id: uuid.UUID, body: ContentIn, cu: CurrentUser = Depends(require_admin),
+                     db: Session = Depends(get_db)):
+    """Add items to this plan or take them out. An item can be in several plans: adding keeps its other plans.
+    Free items stay free (everyone has them). Taking an item out of its only plan is refused: with no plan listed it
+    would open for every paid plan, so the admin makes it Free or adds another plan first."""
+    p = db.get(Plan, plan_id) or _missing()
+    if body.kind not in CONTENT:
+        raise HTTPException(400, f"Unknown content type: {body.kind}")
+    model = CONTENT[body.kind][0]
+    all_keys = [x.key for x in db.scalars(select(Plan).order_by(Plan.sort_order, Plan.name))]
+    objs = db.scalars(select(model).where(model.id.in_(body.ids))).all()
+    if len(objs) != len(set(body.ids)):
+        raise HTTPException(404, "Some of these items no longer exist; reload the page")
+    stuck = []
+    for o in objs:
+        if o.is_free:
+            continue
+        keys = list(o.plan_keys or [])
+        if body.included:
+            if keys and p.key not in keys:
+                o.plan_keys = clean_keys(db, keys + [p.key])
+        else:
+            if not keys:  # any paid plan -> every plan but this one
+                others = [k for k in all_keys if k != p.key]
+                if not others:
+                    stuck.append(o.title)
+                    continue
+                o.plan_keys = others
+            elif p.key in keys:
+                rest = [k for k in keys if k != p.key]
+                if not rest:
+                    stuck.append(o.title)
+                    continue
+                o.plan_keys = rest
+    if stuck:
+        db.rollback()
+        raise HTTPException(409, f"This is the only plan that unlocks: {', '.join(stuck[:5])}"
+                                 f"{' and more' if len(stuck) > 5 else ''}. Make it Free or add it to another plan first.")
+    db.commit()
+    return {"content": _content(db, p)}
 
 
 def _missing():

@@ -15,6 +15,7 @@ from .test_scoring_pipeline import answer_audio, reset_mocks  # noqa: F401
 
 @pytest.mark.score_gate
 def test_unvalidated_language_hides_every_score_from_students(client, db, answer_audio):  # noqa: F811
+    hide_scores(db)
     ConsoleProvider.outbox.clear()
     aid, _, _ = scored_attempt(db, answer_audio)
     student = TestClient(app)
@@ -41,6 +42,32 @@ def test_unvalidated_language_hides_every_score_from_students(client, db, answer
     me = client.get("/api/admin/students").json()[0]["id"]
     staff_detail = client.get(f"/api/admin/students/{me}").json()
     assert staff_detail["attempts"][0]["total_score"] == 41.5
+
+
+def hide_scores(db, languages=()):
+    """Admin > Settings: show scores only for the chosen languages (none by default)."""
+    from app.services import platform, score_visibility
+    platform.set_value(db, score_visibility.SETTING_KEY, {"mode": "chosen", "languages": list(languages)})
+    db.commit()
+    score_visibility.forget_admin_setting()
+
+
+@pytest.mark.score_gate
+def test_scores_shown_for_every_language_by_default_and_admin_can_limit_them(client, db, answer_audio):  # noqa: F811
+    aid, _, _ = scored_attempt(db, answer_audio)
+    student = TestClient(app)
+    login(student, "student@example.com", "student-pass-1")
+    assert student.get(f"/api/attempts/{aid}/results").json()["total_score"] == 41.5
+
+    login(client, "admin@example.com", "admin-pass-123")
+    s = client.get("/api/admin/settings/scores").json()
+    assert s["mode"] == "all" and any(o["code"] == "fil" for o in s["options"])
+    assert client.put("/api/admin/settings/scores", json={"mode": "chosen", "languages": []}).status_code == 200
+    res = student.get(f"/api/attempts/{aid}/results").json()
+    assert res["total_score"] is None and res["score_validated"] is False
+    client.put("/api/admin/settings/scores", json={"mode": "chosen", "languages": ["FIL"]})
+    assert student.get(f"/api/attempts/{aid}/results").json()["total_score"] == 41.5
+    assert client.put("/api/admin/settings/scores", json={"mode": "some"}).status_code == 422
 
 
 @pytest.mark.score_gate

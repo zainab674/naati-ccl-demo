@@ -91,7 +91,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   const navLink = (item: NavItem, sub = false, small = false) => {
     const Icon = item.icon;
     return (
-      <Link key={item.href} href={item.href} onClick={() => setOpen(false)} aria-current={isActive(item.href) ? "page" : undefined}
+      <Link key={item.href} href={item.href} data-tour={`nav-${item.href}`} onClick={() => setOpen(false)} aria-current={isActive(item.href) ? "page" : undefined}
         title={small ? item.label : undefined} aria-label={small ? item.label : undefined}
         className={cx("flex items-center gap-3 rounded-lg py-2 text-sm transition-colors", small ? "justify-center px-0" : sub ? "pl-9 pr-3" : "px-3",
           isActive(item.href) ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
@@ -159,13 +159,13 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
       </div>
       <div className="space-y-0.5 border-t border-white/10 pt-3">
         {needsUpgrade && (
-          <Link href="/pricing" onClick={() => setOpen(false)} title={small ? "Upgrade" : undefined} aria-label={small ? "Upgrade" : undefined}
+          <Link href="/pricing" data-tour="nav-upgrade" onClick={() => setOpen(false)} title={small ? "Upgrade" : undefined} aria-label={small ? "Upgrade" : undefined}
             className={cx("mb-2 flex items-center gap-2 rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white hover:bg-brand-700",
               small ? "justify-center" : "justify-center px-3")}>
             <Sparkles className="size-4 shrink-0" />{!small && " Upgrade"}
           </Link>
         )}
-        <Link href="/account" onClick={() => setOpen(false)} title={small ? "Account and Billing" : undefined} aria-label={small ? "Account and Billing" : undefined}
+        <Link href="/account" data-tour="nav-account" onClick={() => setOpen(false)} title={small ? "Account and Billing" : undefined} aria-label={small ? "Account and Billing" : undefined}
           className={cx("flex items-center gap-3 rounded-lg py-2 text-sm transition-colors", small ? "justify-center" : "px-3",
             isActive("/account") ? "bg-brand-600 font-medium text-white" : "text-slate-300 hover:bg-white/5 hover:text-white")}>
           <Settings className="size-4 shrink-0" />{!small && " Account and Billing"}

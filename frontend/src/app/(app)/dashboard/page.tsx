@@ -1,18 +1,34 @@
 "use client";
 
-import { ArrowRight, BookOpen, CalendarDays, ClipboardList, Headphones, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarDays, ClipboardList, Compass, Headphones, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import AnnouncementCarousel from "@/components/AnnouncementCarousel";
+import { useUser } from "@/components/AppShell";
 import AttemptRow from "@/components/AttemptRow";
+import OnboardingTour, { type TourStep } from "@/components/OnboardingTour";
 import { Card, cx, ErrorNote, LinkButton, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { courseAction, type Dashboard, type Performance, type TopicAverage } from "@/lib/student";
 
+const TOUR: TourStep[] = [
+  { title: "Welcome to NAATI CCL Prep", body: "A quick tour of where everything is. It takes under a minute, and you can open it again any time from the Take the tour link on your dashboard." },
+  { target: "courses", title: "1. Start with a course", body: "Courses teach the CCL test step by step: how it works, note-taking, and tips. Start with the introduction course if you are new." },
+  { target: "dialogue", title: "2. Practise dialogues", body: "Interpret one dialogue at a time. Your recording is marked by AI: you get each error, an explanation and a better version." },
+  { target: "mock", title: "3. Take a full mock test", body: "Two dialogues in the real test format, scored out of 90, so you know where you stand before the exam." },
+  { target: "performance", title: "4. Track your progress", body: "Your average scores and the categories to work on appear here after each practice dialogue or mock test." },
+  { target: "attempts", title: "5. Review your attempts", body: "Every attempt you submit is listed here. Open one to replay your recording and read the feedback segment by segment." },
+  { target: "nav-/resources", title: "6. Study resources", body: "Glossaries, ebooks, worksheets and videos for your language are in the Learning Hub." },
+  { target: "nav-account", title: "7. Your account", body: "Set your language and test date, and manage your plan and payments here." },
+  { title: "You are ready", body: "A good first step: open a course, then try one practice dialogue. Good luck with your CCL!" },
+];
+
 export default function DashboardPage() {
   const [d, setD] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
+  const [tour, setTour] = useState(false);
+  const { user } = useUser();
 
   useEffect(() => { api<Dashboard>("/dashboard").then(setD).catch((e) => setError(e.message)); }, []);
 
@@ -21,9 +37,9 @@ export default function DashboardPage() {
 
   return (
     <>
-      <QuickActions d={d} />
-
       <AnnouncementCarousel items={d.announcements} />
+
+      <QuickActions d={d} onTour={() => setTour(true)} />
 
       {!d.user.has_active_plan && (
         <Card className="mb-6 flex flex-wrap items-center justify-between gap-4 bg-brand-50 p-5 ring-brand-100">
@@ -36,19 +52,20 @@ export default function DashboardPage() {
           not validated yet are already left out by the API, so those students see the empty view with a note. */}
       <PerformanceSummary d={d} />
       <RecentAttempts d={d} />
+      <OnboardingTour steps={TOUR} storageKey={`ccl-tour-done:${user.id}`} open={tour} onClose={() => setTour(false)} />
     </>
   );
 }
 
-function QuickActions({ d }: { d: Dashboard }) {
+function QuickActions({ d, onTour }: { d: Dashboard; onTour: () => void }) {
   const weakest = d.scores_shown ? d.performance.focus[0]?.topic : undefined;
   const course = d.recommended_course ? courseAction(d.recommended_course) : null;
   const cards = [
-    { icon: BookOpen, title: "Continue a Course", text: "Build your skills with step-by-step lessons and practical tips.",
+    { tour: "courses", icon: BookOpen, title: "Continue a Course", text: "Build your skills with step-by-step lessons and practical tips.",
       label: "Go to Courses", href: course?.href ?? "/courses" },
-    { icon: Headphones, title: "Practise a Dialogue", text: "Sharpen your interpreting skills with AI-scored practice dialogues.",
+    { tour: "dialogue", icon: Headphones, title: "Practise a Dialogue", text: "Sharpen your interpreting skills with AI-scored practice dialogues.",
       label: "Practise Dialogue", href: `/mock-tests?mode=dialogue${weakest ? `&topic=${encodeURIComponent(weakest)}` : ""}` },
-    { icon: ClipboardList, title: "Take a Mock Test", text: "Experience a full CCL test and get a detailed performance report.",
+    { tour: "mock", icon: ClipboardList, title: "Take a Mock Test", text: "Experience a full CCL test and get a detailed performance report.",
       label: "Start Mock Test", href: "/mock-tests?mode=full" },
   ];
   const days = d.user.days_to_exam;
@@ -58,7 +75,8 @@ function QuickActions({ d }: { d: Dashboard }) {
     <section className="mb-8">
       <div className="text-center">
         <h1 className="text-2xl font-bold sm:text-[1.75rem]">What would you like to do today?</h1>
-        <p className="mt-1 text-sm text-slate-600">Choose a learning activity to build your interpreting skills and track your progress.</p>
+        <p className="mt-1 text-sm text-slate-600">Choose a learning activity to build your interpreting skills and track your progress.
+          {" "}<button onClick={onTour} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"><Compass className="size-3.5" /> Take the tour</button></p>
         {days !== null && days >= 0 && (
           <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-700">
             <CalendarDays className="size-4" /> {days} days to your test
@@ -69,7 +87,7 @@ function QuickActions({ d }: { d: Dashboard }) {
         {cards.map((c) => {
           const Icon = c.icon;
           return (
-            <Link key={c.title} href={c.href} aria-label={`${c.title}: ${c.label}`}
+            <Link key={c.title} href={c.href} data-tour={c.tour} aria-label={`${c.title}: ${c.label}`}
               className="group flex flex-col overflow-hidden rounded-[12px] bg-oet-navy text-center text-white shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
               <div className="flex flex-1 flex-col items-center justify-center px-6 pb-6 pt-8">
                 <Icon className="size-16" strokeWidth={1.25} aria-hidden />
@@ -130,9 +148,9 @@ function PerformanceSummary({ d }: { d: Dashboard }) {
   const hasScores = [p.total_average, p.easy_average, p.difficult_average].some((v) => v !== null)
     || p.categories.some((c) => c.average !== null);
   return (
-    <section className="rounded-[14px] border-2 border-oet-panel-line bg-oet-panel p-5 sm:p-6">
+    <section data-tour="performance" className="rounded-[14px] border-2 border-oet-panel-line bg-oet-panel p-5 sm:p-6">
       {!d.scores_validated && d.scores_shown && (
-        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Staff view: students of this language do not see these scores until scoring is validated.</p>
+        <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Staff view: students of this language do not see these scores (turned off in Admin &gt; Settings &gt; Scores).</p>
       )}
       <h2 className="text-xl font-bold text-[#111] sm:text-2xl">Performance Summary</h2>
       <p className="mt-1 text-sm text-slate-600">Your overall results and performance by category. Complete a practice dialogue or mock test to see your scores.
@@ -228,7 +246,7 @@ function RecentAttempts({ d }: { d: Dashboard }) {
   const rows = d.scores_shown ? d.recent.filter((a) => a.outcome === tab || (tab === "other" && !a.outcome)) : d.recent;
   const tabClass = (on: boolean) => cx("border-b-[3px] px-1 py-3 text-sm font-bold", on ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500");
   return (
-    <section className="mt-6 rounded-[14px] border-2 border-oet-panel-line bg-white p-6">
+    <section data-tour="attempts" className="mt-6 rounded-[14px] border-2 border-oet-panel-line bg-white p-6">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-[#111]">Recent Attempts</h2>

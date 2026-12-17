@@ -52,8 +52,11 @@ def clean_db(migrated_db):
     from app.services import ratelimit
     from app.services.email import ConsoleProvider
 
+    from app.services import score_visibility
+
     ratelimit.reset()
     ConsoleProvider.outbox.clear()
+    score_visibility.forget_admin_setting()
 
     # DELETE (child tables first) is far cheaper than TRUNCATE for a handful of rows per test.
     with engine.begin() as conn:
@@ -109,7 +112,7 @@ def admin_client(client):
 @pytest.fixture(autouse=True)
 def all_languages_score_validated(request, monkeypatch):
     """Most tests check scoring itself, so every language counts as validated. Tests marked score_gate use the real
-    config/validated_languages.yaml (no language validated until a held-out report passes)."""
+    gate: config/validated_languages.yaml plus the admin's Settings > Scores choice."""
     if request.node.get_closest_marker("score_gate"):
         return
     from app.services import score_visibility

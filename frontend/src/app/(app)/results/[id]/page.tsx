@@ -59,7 +59,7 @@ export default function ResultsPage() {
 
       {!r.score_validated && !practiceOnly && !scoring && (
         <div className="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
-          <Info className="size-4 shrink-0" /> Staff view: this language&apos;s scoring is not validated, so students see the feedback below without this score.
+          <Info className="size-4 shrink-0" /> Staff view: scores for this language are turned off in Admin &gt; Settings &gt; Scores, so students see the feedback below without this score.
         </div>
       )}
 

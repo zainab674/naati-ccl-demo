@@ -14,7 +14,7 @@ export type Announcement = {
 
 const ROTATE_MS = 7000;
 
-/** Dashboard carousel: live sessions, 1-on-1 classes and news. Rotates until the student interacts with it. */
+/** Dashboard announcement strip: live sessions, 1-on-1 classes and news. Rotates until the student interacts with it. */
 export default function AnnouncementCarousel({ items }: { items: Announcement[] }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -29,36 +29,37 @@ export default function AnnouncementCarousel({ items }: { items: Announcement[] 
   const go = (to: number) => { setPaused(true); setI((to + n) % n); };
   const external = a.link_url.startsWith("http");
 
+  // A slim strip at the top of the dashboard, like a small ad (client, 2026-12-17): one line, the details and link
+  // beside it, arrows only when there are several.
   return (
-    <section aria-roledescription="carousel" aria-label="Announcements" className="mb-6 overflow-hidden rounded-xl bg-brand-600 text-white shadow-sm"
+    <section aria-roledescription="carousel" aria-label="Announcements"
+      className="mb-6 flex items-center gap-1 rounded-lg bg-brand-50 py-1.5 pl-2 pr-1.5 text-sm text-brand-900 ring-1 ring-brand-200"
       onMouseEnter={() => setPaused(true)} onFocus={() => setPaused(true)}>
-      <div className="flex items-stretch">
-        {n > 1 && <button onClick={() => go(i - 1)} aria-label="Previous announcement" className="px-2 text-white/80 hover:bg-white/10 hover:text-white sm:px-3">
-          <ChevronLeft className="size-5" /></button>}
-        <div className="min-w-0 flex-1 px-3 py-5 sm:px-4" aria-live={paused ? "polite" : "off"}>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-full bg-white/15 px-2 py-0.5 font-medium">{a.kind_label}</span>
-            {a.language_name && <span className="text-white/85">{a.language_name}</span>}
-            {a.event_at && <span className="inline-flex items-center gap-1 text-white/85"><CalendarClock className="size-3.5" /> {fmtDateTime(a.event_at)}</span>}
-          </div>
-          <h2 className="mt-2 text-lg font-semibold">{a.title}</h2>
-          {a.body && <p className="mt-1 whitespace-pre-line text-sm text-white/90">{a.body}</p>}
-          {a.link_url && (external
-            ? <a href={a.link_url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-brand-900 hover:bg-brand-50">
-                {a.link_label || "Open"} <ExternalLink className="size-3.5" /></a>
-            : <Link href={a.link_url} className="mt-3 inline-flex items-center rounded-lg bg-white px-3 py-1.5 text-sm font-medium text-brand-900 hover:bg-brand-50">
-                {a.link_label || "Open"}</Link>)}
-        </div>
-        {n > 1 && <button onClick={() => go(i + 1)} aria-label="Next announcement" className="px-2 text-white/80 hover:bg-white/10 hover:text-white sm:px-3">
-          <ChevronRight className="size-5" /></button>}
+      {n > 1 && <button onClick={() => go(i - 1)} aria-label="Previous announcement" className="rounded p-0.5 text-brand-700 hover:bg-brand-100">
+        <ChevronLeft className="size-4" /></button>}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 px-1" aria-live={paused ? "polite" : "off"}>
+        <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold text-white">{a.kind_label}</span>
+        <strong className="truncate font-semibold">{a.title}</strong>
+        {a.body && <span className="hidden min-w-0 truncate text-brand-800/80 md:inline md:max-w-[40ch]" title={a.body}>{a.body}</span>}
+        {a.event_at && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-brand-800/80"><CalendarClock className="size-3.5" /> {fmtDateTime(a.event_at)}</span>}
+        {a.language_name && <span className="shrink-0 text-xs text-brand-800/70">{a.language_name}</span>}
       </div>
+      {a.link_url && (external
+        ? <a href={a.link_url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-md bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+            {a.link_label || "Open"} <ExternalLink className="size-3" /></a>
+        : <Link href={a.link_url} className="inline-flex shrink-0 items-center rounded-md bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+            {a.link_label || "Open"}</Link>)}
       {n > 1 && (
-        <div className="flex justify-center gap-1.5 pb-3">
-          {items.map((x, k) => (
-            <button key={x.id} onClick={() => go(k)} aria-label={`Announcement ${k + 1} of ${n}`} aria-current={k === i}
-              className={cx("h-1.5 rounded-full transition-all", k === i ? "w-5 bg-white" : "w-1.5 bg-white/40 hover:bg-white/70")} />
-          ))}
-        </div>
+        <>
+          <span className="hidden shrink-0 gap-1 px-1 sm:flex">
+            {items.map((x, k) => (
+              <button key={x.id} onClick={() => go(k)} aria-label={`Announcement ${k + 1} of ${n}`} aria-current={k === i}
+                className={cx("h-1.5 rounded-full transition-all", k === i ? "w-3 bg-brand-600" : "w-1.5 bg-brand-300 hover:bg-brand-500")} />
+            ))}
+          </span>
+          <button onClick={() => go(i + 1)} aria-label="Next announcement" className="rounded p-0.5 text-brand-700 hover:bg-brand-100">
+            <ChevronRight className="size-4" /></button>
+        </>
       )}
     </section>
   );

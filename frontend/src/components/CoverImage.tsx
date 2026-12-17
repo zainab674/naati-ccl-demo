@@ -10,11 +10,12 @@ function gradient(seed: string) {
   return GRADIENTS[n];
 }
 
-export default function CoverImage({ src, title, seed, kicker = "BENCHMARK EDUCATION", small, className }:
-  { src: string | null; title: string; seed: string; kicker?: string; small?: boolean; className?: string }) {
+export default function CoverImage({ src, title, seed, kicker = "BENCHMARK EDUCATION", small, contain, className }:
+  { src: string | null; title: string; seed: string; kicker?: string; small?: boolean; contain?: boolean; className?: string }) {
   if (src) {
+    // contain: show the whole image whatever its shape (small thumbnails, where cropping cut off most of it).
     // eslint-disable-next-line @next/next/no-img-element -- served by the API with its own access checks
-    return <img src={src} alt="" className={cx("h-full w-full object-cover", className)} />;
+    return <img src={src} alt="" className={cx("h-full w-full", contain ? "bg-slate-100 object-contain" : "object-cover", className)} />;
   }
   return (
     <div className={cx("flex h-full w-full flex-col justify-between bg-gradient-to-br text-white", gradient(seed), small ? "p-2.5" : "p-5", className)}>

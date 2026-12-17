@@ -41,9 +41,9 @@ export default function Resources() {
         {!items ? <Spinner /> : items.length === 0 ? <p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">No resources match these filters.</p> : (
           <div className="space-y-3.5">
             {items.map((r) => (
-              <article key={r.id} className="grid items-center gap-4 rounded-xl border border-slate-200 p-4 grid-cols-[4.5rem_minmax(0,1fr)] sm:grid-cols-[6rem_minmax(0,1fr)_auto]">
-                <div className="h-24 w-[4.5rem] overflow-hidden rounded sm:h-32 sm:w-24">
-                  <CoverImage src={r.image_url} title={r.title} seed={r.id} kicker="BENCHMARK CCL" small />
+              <article key={r.id} className="grid items-center gap-4 rounded-xl border border-slate-200 p-4 grid-cols-[6rem_minmax(0,1fr)] sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
+                <div className="h-24 w-24 overflow-hidden rounded ring-1 ring-slate-200 sm:h-28 sm:w-36">
+                  <CoverImage src={r.image_url} title={r.title} seed={r.id} kicker="BENCHMARK CCL" small contain />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-brand-600">{r.type}

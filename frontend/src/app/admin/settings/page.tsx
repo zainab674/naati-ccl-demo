@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ImageUp, Mail, Palette, RotateCcw, Send, Trash2 } from "lucide-react";
+import { CheckCircle2, Gauge, ImageUp, Mail, Palette, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useUser } from "@/components/AppShell";
@@ -42,18 +42,18 @@ function Note({ msg }: { msg: Msg }) {
 }
 
 export default function SettingsPage() {
-  const [tab, setTab] = useState<"theme" | "email">("theme");
+  const [tab, setTab] = useState<"theme" | "email" | "scores">("theme");
   return (
     <>
-      <PageHeader title="Settings" subtitle="Your platform's look and how it sends email." />
+      <PageHeader title="Settings" subtitle="Your platform's look, how it sends email and which scores students see." />
       <div className="mb-6 flex gap-2">
-        {([["theme", "Theme", Palette], ["email", "Email (SMTP)", Mail]] as const).map(([id, label, Icon]) => (
+        {([["theme", "Theme", Palette], ["email", "Email (SMTP)", Mail], ["scores", "Scores", Gauge]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setTab(id)}
             className={cx("inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium", tab === id ? "bg-brand-600 text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50")}>
             <Icon className="size-4" /> {label}</button>
         ))}
       </div>
-      {tab === "theme" ? <ThemeTab /> : <EmailTab />}
+      {tab === "theme" ? <ThemeTab /> : tab === "email" ? <EmailTab /> : <ScoresTab />}
     </>
   );
 }
@@ -316,5 +316,69 @@ function EmailTab() {
         </Card>
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ scores
+
+type ScoresData = { mode: "all" | "chosen"; languages: string[]; validated_by_report: string[]; options: { code: string; name: string }[] };
+
+/** Whether students see estimated scores (total, deductions, Pass/Fail) or only the feedback, per language. */
+function ScoresTab() {
+  const [data, setData] = useState<ScoresData | null>(null);
+  const [f, setF] = useState<{ mode: "all" | "chosen"; languages: string[] }>({ mode: "all", languages: [] });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+
+  useEffect(() => {
+    api<ScoresData>("/admin/settings/scores").then((d) => { setData(d); setF({ mode: d.mode, languages: d.languages }); })
+      .catch((e) => setMsg({ ok: false, text: (e as Error).message }));
+  }, []);
+  if (!data) return msg ? <Note msg={msg} /> : <Spinner label="Loading" />;
+
+  const toggle = (code: string) => setF((x) => ({ ...x, languages: x.languages.includes(code) ? x.languages.filter((c) => c !== code) : [...x.languages, code] }));
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const d = await api<ScoresData>("/admin/settings/scores", { method: "PUT", json: f });
+      setData(d); setF({ mode: d.mode, languages: d.languages }); setMsg({ ok: true, text: "Saved. Students see the change within a minute." });
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
+  };
+
+  return (
+    <Card className="max-w-2xl space-y-5 p-6">
+      <div>
+        <h2 className="text-lg font-semibold text-ink">Scores shown to students</h2>
+        <p className="mt-1 text-sm text-slate-500">When on, students see the estimated total score (out of 90 or 45), the deductions and Pass/Fail on their results.
+          When off, they see the errors found with explanations and suggested versions, without numbers. Staff always see the scores.</p>
+      </div>
+      <div className="space-y-2 text-sm">
+        <label className="flex items-start gap-2">
+          <input type="radio" className="mt-0.5 accent-brand-600" checked={f.mode === "all"} onChange={() => setF((x) => ({ ...x, mode: "all" }))} />
+          <span><span className="font-medium text-ink">Show scores for every language</span></span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="radio" className="mt-0.5 accent-brand-600" checked={f.mode === "chosen"} onChange={() => setF((x) => ({ ...x, mode: "chosen" }))} />
+          <span><span className="font-medium text-ink">Only for these languages</span>
+            <span className="block text-slate-500">Turn a language on once your teachers have checked the AI marking for it.</span></span>
+        </label>
+        {f.mode === "chosen" && (
+          <div className="ml-6 space-y-1 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+            {data.options.map((o) => {
+              const byReport = data.validated_by_report.includes(o.code);
+              return (
+                <label key={o.code} className="flex items-center gap-2">
+                  <input type="checkbox" className="accent-brand-600" checked={byReport || f.languages.includes(o.code)} disabled={byReport} onChange={() => toggle(o.code)} />
+                  {o.name}{byReport && <Badge tone="green">Validated</Badge>}
+                </label>
+              );
+            })}
+            {!data.options.length && <p className="text-slate-500">No languages yet.</p>}
+          </div>
+        )}
+      </div>
+      <Note msg={msg} />
+      <Button loading={busy} onClick={save}>Save</Button>
+    </Card>
   );
 }
