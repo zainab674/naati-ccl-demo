@@ -13,9 +13,9 @@
 	}
 
 	# Recording parts are small, but allow headroom for the single-request upload fallback and CSV imports.
-	# Learning hub files (ebooks, audio) and lesson PDFs get more; the backend enforces RESOURCE_MAX_MB (default 50 MB) itself.
-	@hubUpload path_regexp ^/api/admin/(resources/[^/]+/file|lessons/[^/]+/pdf)$
-	@otherRequests not path_regexp ^/api/admin/(resources/[^/]+/file|lessons/[^/]+/pdf)$
+	# Learning hub files (ebooks, audio), lesson PDFs and script + audio imports get more; the backend enforces RESOURCE_MAX_MB (default 50 MB) itself.
+	@hubUpload path_regexp ^/api/admin/(resources/[^/]+/file|lessons/[^/]+/pdf|imports/scripts)$
+	@otherRequests not path_regexp ^/api/admin/(resources/[^/]+/file|lessons/[^/]+/pdf|imports/scripts)$
 	request_body @hubUpload {
 		max_size 110MB
 	}

@@ -47,3 +47,13 @@ information_2: >
 results:
   # After submission (never during an attempt): show the source segment text next to the feedback.
   show_source_transcript: true
+
+# Script + audio import (Admin > Import > Script and audio): the files Venie keeps in Google Drive.
+script_import:
+  # Drive language codes (tab names "FIL-D00001", audio "FIL-D00001-S01.mp3") -> platform LOTE codes.
+  # A Drive language missing here (or not set up as a language) cannot be imported yet.
+  language_codes: {FIL: fil, HIN: hi, ZHO: zh, PAN: pa, ARA: ar, NEP: ne, VIE: vi, URD: ur, GUJ: gu}
+  # "Difficulty" column of the CCL Dialogue Master File -> platform difficulty.
+  difficulty: {easy: Easy, beginner: Easy, medium: Intermediate, intermediate: Intermediate, hard: Difficult,
+               difficult: Difficult, advanced: Difficult}
+  max_upload_mb: 100          # all files of one upload together

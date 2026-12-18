@@ -88,6 +88,12 @@ class Segment(IdMixin, Base):
     media_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|processing|ready|failed
     media_error: Mapped[str] = mapped_column(Text, default="")
     transcript: Mapped[str] = mapped_column(Text, default="")
+    # The script's whole-segment translation (Venie's "Model Answer"); the AI splits it into MU references.
+    model_answer: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Meaning units: reviewed (by a teacher, or written by hand/CSV) | ai_pending | ai_draft (AI split awaiting
+    # review) | ai_failed. A dialogue cannot be published until every active segment is "reviewed".
+    mu_status: Mapped[str] = mapped_column(String(20), default="reviewed", server_default="reviewed")
+    mu_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     speaker_label: Mapped[str] = mapped_column(String(80), default="")
     speaker_role: Mapped[str] = mapped_column(String(80), default="")
     duration_seconds: Mapped[float | None] = mapped_column(nullable=True)

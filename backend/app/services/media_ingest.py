@@ -20,6 +20,7 @@ from .storage import get_storage
 log = logging.getLogger("media_ingest")
 JOB_KIND = "ingest_segment_media"
 INTRO_JOB_KIND = "ingest_dialogue_intro"
+STORAGE_PREFIX = "storage:"
 CONTENT_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t", ".key": "application/octet-stream"}
 
 
@@ -28,7 +29,14 @@ class DownloadError(RuntimeError):
 
 
 def download(url: str, dest: Path) -> str:
-    """Stream a URL to dest with a size cap. Returns the sha256 of the content."""
+    """Stream a URL to dest with a size cap. Returns the sha256 of the content. A "storage:<key>" URL is a file an
+    admin uploaded (script import), read from object storage."""
+    if url.startswith(STORAGE_PREFIX):
+        data = get_storage().get(url[len(STORAGE_PREFIX):])
+        if not data:
+            raise DownloadError(f"Uploaded file {url[len(STORAGE_PREFIX):]} is missing from storage")
+        dest.write_bytes(data)
+        return hashlib.sha256(data).hexdigest()
     max_bytes = get_settings().media_download_max_mb * 1024 * 1024
     digest, size = hashlib.sha256(), 0
     with httpx.stream("GET", url, follow_redirects=True, timeout=60) as r:

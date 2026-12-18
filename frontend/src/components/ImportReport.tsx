@@ -5,9 +5,10 @@ import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { Badge, Card } from "./ui";
 
 export type ImportJob = {
-  id: string; type: "dialogues" | "courses"; file_name: string; status: string; error: string;
+  id: string; type: "dialogues" | "courses" | "scripts"; file_name: string; status: string; error: string;
   report: {
-    ok: boolean; error_count: number; warning_count: number; check_urls?: boolean;
+    ok: boolean; error_count: number; warning_count: number; check_urls?: boolean; language?: string;
+    dialogues?: { key: string; title: string; segments: number; intro: boolean }[];
     errors: { row: number | null; column: string; message: string }[];
     warnings: { row: number | null; column: string; message: string }[];
     summary: Record<string, number>;

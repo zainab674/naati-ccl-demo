@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5-5"
     openai_api_key: str = ""
-    openai_model: str = "gpt-5-mini"
+    openai_model: str = "gpt-5.4-mini"  # gpt-5-mini was retired by OpenAI
 
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""

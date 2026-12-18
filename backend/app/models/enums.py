@@ -111,6 +111,7 @@ class ReviewStatus(StrEnum):
 class ImportType(StrEnum):
     DIALOGUES = "dialogues"
     COURSES = "courses"
+    SCRIPTS = "scripts"  # script workbooks + audio downloaded from Google Drive
 
 
 class ImportStatus(StrEnum):

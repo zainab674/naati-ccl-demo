@@ -45,7 +45,7 @@ const ADMIN_NAV: NavItem[] = [
   { href: "/admin/plans", label: "Plans and pricing", icon: CreditCard, adminOnly: true },
   { href: "/admin/payments", label: "Payments", icon: Receipt, adminOnly: true },
   { href: "/admin/announcements", label: "Announcements", icon: Megaphone, adminOnly: true },
-  { href: "/admin/imports", label: "CSV import", icon: Upload, adminOnly: true },
+  { href: "/admin/imports", label: "Import", icon: Upload, adminOnly: true },
   { href: "/admin/team", label: "Team", icon: UserCog, adminOnly: true },
   { href: "/admin/settings", label: "Settings", icon: Settings, adminOnly: true },
 ];

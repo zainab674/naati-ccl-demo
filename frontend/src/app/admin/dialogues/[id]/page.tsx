@@ -14,13 +14,13 @@ import { statusTone } from "@/lib/admin";
 type MU = { id?: string; meaning_unit_number: number; meaning: string; reference_interpretation: string; weight: number; active: boolean };
 type Seg = {
   id: string; segment_number: number; direction: string; source_language: string; target_language: string;
-  speaker_label: string; speaker_role: string; transcript: string; active: boolean; media_status: string; media_error: string;
+  speaker_label: string; speaker_role: string; transcript: string; model_answer: string; mu_status: string; mu_error: string; active: boolean; media_status: string; media_error: string;
   duration_seconds: number | null; source_audio_url: string; has_waveform: boolean; meaning_units: MU[];
 };
 type Detail = {
   id: string; key: string; title: string; topic_id: string | null; difficulty: string; status: string; is_free: boolean; plan_keys: string[];
   version: number; description: string; instructions: string; maximum_score: number; passing_score: number;
-  sort_order: number; publish_problems: string[]; segments: Seg[]; language_pair: string;
+  sort_order: number; publish_problems: string[]; segments: Seg[]; language_pair: string; mu_to_review: number;
   intro_audio_url: string; intro_media_status: string; intro_media_error: string; intro_duration_seconds: number | null;
 };
 
@@ -42,6 +42,13 @@ export default function DialogueEditor() {
     api<Detail>(`/admin/dialogues/${id}`).then(apply).catch((e) => setMsg({ err: e.message }));
     api<{ id: string; name: string }[]>("/admin/topics").then(setTopics).catch(() => {});
   }, [id, apply]);
+  // While the AI is still splitting segments (or audio is processing), refresh the segments every few seconds.
+  const working = !!d?.segments.some((s) => s.active && (s.mu_status === "ai_pending" || s.media_status === "pending" || s.media_status === "processing"));
+  useEffect(() => {
+    if (!working) return;
+    const t = setInterval(() => api<Detail>(`/admin/dialogues/${id}`).then(setD).catch(() => {}), 5000);
+    return () => clearInterval(t);
+  }, [working, id]);
 
   const save = async (patch: Partial<Detail>, label: string) => {
     setBusy(label);
@@ -69,6 +76,13 @@ export default function DialogueEditor() {
         } />
       {msg.ok && <div className="mb-4"><SuccessNote>{msg.ok}</SuccessNote></div>}
       {msg.err && <div className="mb-4"><ErrorNote>{msg.err}</ErrorNote></div>}
+      {d.mu_to_review > 0 && (
+        <div className="mb-4 rounded-lg bg-sky-50 px-4 py-3 text-sm text-sky-900 ring-1 ring-sky-200">
+          The AI split {d.mu_to_review === 1 ? "one segment" : `${d.mu_to_review} segments`} into meaning units from the script.
+          Open each segment marked <b>Review</b>, check its meaning units against the audio and the model answer, fix anything,
+          then press <b>Approve meaning units</b>. The dialogue can be published once every segment is approved.
+        </div>
+      )}
       {d.publish_problems.length > 0 && (
         <div className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
           Not ready to publish: {d.publish_problems.join(" ")}
@@ -123,6 +137,7 @@ export default function DialogueEditor() {
 function SegmentEditor({ seg, onSaved, onError }: { seg: Seg; onSaved: (d: Detail) => void; onError: (e: string) => void }) {
   const [open, setOpen] = useState(false);
   const [transcript, setTranscript] = useState(seg.transcript);
+  const [answer, setAnswer] = useState(seg.model_answer);
   const [mus, setMus] = useState<MU[]>(seg.meaning_units.filter((m) => m.active));
   const [busy, setBusy] = useState("");
   // Reset local edits when the saved segment changes (React's "adjust state on prop change" pattern).
@@ -130,6 +145,7 @@ function SegmentEditor({ seg, onSaved, onError }: { seg: Seg; onSaved: (d: Detai
   if (seg !== prevSeg) {
     setPrevSeg(seg);
     setTranscript(seg.transcript);
+    setAnswer(seg.model_answer);
     setMus(seg.meaning_units.filter((m) => m.active));
   }
 
@@ -148,6 +164,9 @@ function SegmentEditor({ seg, onSaved, onError }: { seg: Seg; onSaved: (d: Detai
         <span className="w-8 font-semibold tabular-nums text-slate-400">{seg.segment_number}</span>
         <Badge>{seg.direction}</Badge>
         <span dir="auto" className="flex-1 truncate text-sm">{seg.transcript}</span>
+        {seg.mu_status === "ai_pending" && <Badge tone="amber">AI splitting…</Badge>}
+        {seg.mu_status === "ai_draft" && <Badge tone="amber">Review</Badge>}
+        {seg.mu_status === "ai_failed" && <Badge tone="red">AI failed</Badge>}
         <Badge tone={tone}>{seg.media_status}</Badge>
         <span className="text-xs text-slate-500">{mus.length} MU</span>
         <ChevronDown className={cx("size-4 text-slate-400 transition-transform", open && "rotate-180")} />
@@ -169,15 +188,25 @@ function SegmentEditor({ seg, onSaved, onError }: { seg: Seg; onSaved: (d: Detai
           </div>
           <label className="block"><span className="text-sm font-medium text-slate-700">Source transcript</span>
             <textarea dir="auto" className={cx(inputClass, "h-20 py-2")} value={transcript} onChange={(e) => setTranscript(e.target.value)} /></label>
+          <label className="block"><span className="text-sm font-medium text-slate-700">Model answer <span className="font-normal text-slate-500">(from the script; the AI takes the meaning unit references from it)</span></span>
+            <textarea dir="auto" className={cx(inputClass, "h-20 py-2")} value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="An accepted interpretation of the whole segment" /></label>
           <div className="flex justify-between">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={seg.active} className="accent-brand-600"
               onChange={(e) => run("active", () => api(`/admin/segments/${seg.id}`, { method: "PATCH", json: { active: e.target.checked } }))} /> Active</label>
-            <Button size="sm" variant="secondary" loading={busy === "transcript"} disabled={transcript === seg.transcript}
-              onClick={() => run("transcript", () => api(`/admin/segments/${seg.id}`, { method: "PATCH", json: { transcript } }))}>Save transcript</Button>
+            <Button size="sm" variant="secondary" loading={busy === "transcript"} disabled={transcript === seg.transcript && answer === seg.model_answer}
+              onClick={() => run("transcript", () => api(`/admin/segments/${seg.id}`, { method: "PATCH", json: { transcript, model_answer: answer } }))}>Save text</Button>
           </div>
 
           <div>
             <div className="mb-2 text-sm font-medium text-slate-700">Meaning Units</div>
+            {seg.mu_status === "ai_pending" && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">The AI is splitting this segment into meaning units. This page updates by itself.</p>}
+            {seg.mu_status === "ai_draft" && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">AI draft. Check that each meaning unit is one piece of information, that together they cover the whole segment, and that each reference matches the model answer. Fix anything, then press Approve.</p>}
+            {seg.mu_status === "ai_failed" && (
+              <p className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                The AI could not split this segment{seg.mu_error ? ` (${seg.mu_error})` : ""}. Try again, or add the meaning units by hand.{" "}
+                <button className="font-medium underline" disabled={busy === "split"} onClick={() => run("split", () => api(`/admin/segments/${seg.id}/split-meaning-units`, { method: "POST" }))}>Try again with AI</button>
+              </p>
+            )}
             <div className="space-y-2">
               {mus.map((m, i) => (
                 <div key={m.id ?? `new-${i}`} className="grid grid-cols-[3rem_1fr_1fr_4rem_2rem] items-start gap-2">
@@ -199,7 +228,9 @@ function SegmentEditor({ seg, onSaved, onError }: { seg: Seg; onSaved: (d: Detai
                 <Plus className="size-4" /> Add meaning unit
               </Button>
               <Button size="sm" loading={busy === "mus"}
-                onClick={() => run("mus", () => api(`/admin/segments/${seg.id}/meaning-units`, { method: "PUT", json: mus }))}>Save meaning units</Button>
+                disabled={mus.length === 0 || seg.mu_status === "ai_pending"}
+                onClick={() => run("mus", () => api(`/admin/segments/${seg.id}/meaning-units`, { method: "PUT", json: mus }))}>
+                {seg.mu_status === "reviewed" ? "Save meaning units" : "Approve meaning units"}</Button>
             </div>
           </div>
         </div>

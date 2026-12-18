@@ -46,7 +46,13 @@ def publish_problems(d: Dialogue) -> list[str]:
     for s in active:
         if s.media_status != "ready":
             problems.append(f"Segment {s.segment_number}: audio is {s.media_status}.")
-        if not any(m.active for m in s.meaning_units):
+        if s.mu_status == "ai_pending":
+            problems.append(f"Segment {s.segment_number}: the AI is still splitting the meaning units.")
+        elif s.mu_status == "ai_draft":
+            problems.append(f"Segment {s.segment_number}: meaning units need a teacher's review.")
+        elif s.mu_status == "ai_failed":
+            problems.append(f"Segment {s.segment_number}: the AI could not split the meaning units; retry or add them.")
+        elif not any(m.active for m in s.meaning_units):
             problems.append(f"Segment {s.segment_number}: no active meaning units.")
     if d.intro_source_url and d.intro_media_status != "ready":
         problems.append(f"Introduction: audio is {d.intro_media_status or 'pending'}.")
@@ -64,6 +70,7 @@ def dialogue_summary(d: Dialogue) -> dict:
         "meaning_units": sum(1 for s in active for m in s.meaning_units if m.active),
         "media_ready": sum(1 for s in active if s.media_status == "ready"),
         "media_failed": sum(1 for s in active if s.media_status == "failed"),
+        "mu_to_review": sum(1 for s in active if s.mu_status != "reviewed"),
         "estimated_duration": d.estimated_duration, "updated_at": d.updated_at.isoformat(),
     }
 
@@ -94,6 +101,7 @@ def get_dialogue(dialogue_id: uuid.UUID, db: Session = Depends(get_db)):
             "id": str(s.id), "segment_number": s.segment_number, "direction": s.direction.value,
             "source_language": s.source_language.name, "target_language": s.target_language.name,
             "speaker_label": s.speaker_label, "speaker_role": s.speaker_role, "transcript": s.transcript,
+            "model_answer": s.model_answer, "mu_status": s.mu_status, "mu_error": s.mu_error,
             "active": s.active, "media_status": s.media_status, "media_error": s.media_error,
             "duration_seconds": s.duration_seconds, "source_audio_url": s.source_audio_url,
             "has_waveform": bool(s.waveform_image),
@@ -133,7 +141,7 @@ def update_dialogue(dialogue_id: uuid.UUID, body: DialogueIn, db: Session = Depe
         set_plan_keys(db, d, body.plan_keys)
     if "intro_audio_url" in body.model_fields_set:
         url = (body.intro_audio_url or "").strip()
-        if url and not valid_url(url):
+        if url and not valid_url(url) and url != d.intro_source_url:  # an uploaded (storage:) intro stays as is
             raise HTTPException(400, "The introduction audio must be a full http(s) link to an audio file")
         # Re-run only for a new link or one that failed: a save while it is queued or running would start a second
         # job packaging into the same folder.
@@ -170,6 +178,7 @@ def delete_dialogue(dialogue_id: uuid.UUID, db: Session = Depends(get_db)):
 
 class SegmentIn(BaseModel):
     transcript: str | None = None
+    model_answer: str | None = None
     speaker_label: str | None = None
     speaker_role: str | None = None
     active: bool | None = None
@@ -204,6 +213,8 @@ class MeaningUnitIn(BaseModel):
 def replace_meaning_units(segment_id: uuid.UUID, body: list[MeaningUnitIn], db: Session = Depends(get_db)):
     """Save the whole MU list of a segment. MUs left out are deactivated, not deleted (attempts reference them)."""
     s = _get(db, Segment, segment_id)
+    if not any(m.active for m in body):
+        raise HTTPException(400, "A segment needs at least one meaning unit")
     numbers = [m.meaning_unit_number for m in body]
     if len(numbers) != len(set(numbers)):
         raise HTTPException(400, "Meaning unit numbers must be unique")
@@ -229,6 +240,7 @@ def replace_meaning_units(segment_id: uuid.UUID, body: list[MeaningUnitIn], db: 
         mu.reference_interpretation, mu.weight, mu.active = item.reference_interpretation, item.weight, item.active
         mu.reference_language_id = s.target_language_id
         kept.add(id(mu))
+    s.mu_status, s.mu_error = "reviewed", ""  # a teacher saved them: reviewed
     used = set(numbers)
     for mu in s.meaning_units:
         if id(mu) not in kept:
@@ -396,6 +408,20 @@ def suggest_meaning_units(segment_id: uuid.UUID, db: Session = Depends(get_db)):
     if not s.transcript.strip():
         raise HTTPException(400, "The segment has no transcript")
     try:
-        return meaning_units.suggest(s)
+        return meaning_units.split(s)  # uses the script's model answer for the references when there is one
     except LLMError as e:
         raise HTTPException(502, f"Suggestion failed: {e}") from e
+
+
+@router.post("/segments/{segment_id}/split-meaning-units")
+def split_meaning_units(segment_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Let the AI split the segment again in the background (replacing its meaning units with a draft to review)."""
+    from ..services import mu_split, ratelimit
+
+    ratelimit.enforce("suggest-mus", 30)
+    s = _get(db, Segment, segment_id)
+    if not s.transcript.strip():
+        raise HTTPException(400, "The segment has no transcript")
+    mu_split.enqueue_split(db, s)
+    db.commit()
+    return get_dialogue(s.dialogue_id, db)

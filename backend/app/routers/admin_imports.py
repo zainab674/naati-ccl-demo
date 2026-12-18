@@ -46,10 +46,54 @@ def template(name: str):
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
+@router.get("/script-languages")
+def script_languages(db: Session = Depends(get_db)):
+    """Drive languages (FIL, HIN, ...) that map to a language set up on the platform."""
+    from ..services.imports import scripts
+    from ..services.languages import lotes_by_code
+
+    lotes = lotes_by_code(db)
+    return [{"code": drive.upper(), "language": code, "name": lotes[code].name}
+            for drive, code in (scripts.cfg().get("language_codes") or {}).items() if code in lotes]
+
+
+@router.post("/scripts")
+async def upload_scripts(files: list[UploadFile] = File(...), language: str = Form(...),
+                         cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
+    """Dry run for script workbooks + audio (+ the master file). The files are kept for the commit."""
+    from ..services.imports import scripts
+
+    limit, total, uploaded = scripts.max_upload_bytes(), 0, []
+    for f in files:
+        data = await f.read(limit - total + 1)
+        total += len(data)
+        if total > limit:
+            raise HTTPException(413, f"The files are larger than {limit // (1024 * 1024)} MB together. "
+                                     "Upload fewer dialogues at a time.")
+        uploaded.append(((f.filename or "file").rsplit("/", 1)[-1][:200], data))
+    job = ImportJob(id=uuid.uuid4(), type=ImportType.SCRIPTS, status=ImportStatus.INVALID, created_by=cu.id,
+                    file_name=(", ".join(n for n, _ in uploaded))[:255] or "upload")
+    report, parsed, _ = scripts.parse(db, uploaded, language)
+    job.dry_run_report = {**report.as_dict(), "language": language.upper(),
+                          "dialogues": [{"key": d.key, "title": d.title, "segments": len(d.segments),
+                                         "intro": bool(d.intro_audio)} for d in parsed]}
+    if report.ok:
+        job.status = ImportStatus.VALIDATED
+        job.file_key = f"imports/{job.id}/"
+        storage = get_storage()
+        for i, (name, data) in enumerate(uploaded):
+            storage.put(f"{job.file_key}{i:03d}-{name}", data, "application/octet-stream")
+    db.add(job)
+    db.commit()
+    return job_dict(job)
+
+
 @router.post("/{kind}")
 async def upload(kind: ImportType, file: UploadFile = File(...), check_urls: bool = Form(True),
                  cu: CurrentUser = Depends(require_admin), db: Session = Depends(get_db)):
     """Dry run: validate and report. Nothing is written to content tables."""
+    if kind == ImportType.SCRIPTS:
+        raise HTTPException(400, "Upload scripts and audio on the Script and audio tab")
     data = await file.read(MAX_CSV_BYTES + 1)
     job = ImportJob(id=uuid.uuid4(), type=kind, file_name=(file.filename or "upload.csv")[:255],
                     status=ImportStatus.INVALID, created_by=cu.id)
@@ -89,6 +133,8 @@ def commit(job_id: uuid.UUID, cu: CurrentUser = Depends(require_admin), db: Sess
         raise HTTPException(409, f"Only a validated import can be committed (status: {job.status.value})")
     job.status = ImportStatus.COMMITTING
     db.commit()
+    if job.type == ImportType.SCRIPTS:
+        return _commit_scripts(db, job, cu)
     data = get_storage().get(job.file_key) or b""
     module = _module(job.type)
     try:
@@ -115,4 +161,38 @@ def commit(job_id: uuid.UUID, cu: CurrentUser = Depends(require_admin), db: Sess
     job.counts, job.committed_at = counts, utcnow()
     media_ingest.enqueue_for_import(db, job, media_ids, intro_ids)  # background: download, encrypt, store
     db.commit()
+    return job_dict(job)
+
+
+def _commit_scripts(db: Session, job: ImportJob, cu: CurrentUser) -> dict:
+    from ..services.imports import scripts
+
+    job_id, storage = job.id, get_storage()
+    try:
+        files = [(k.rsplit("/", 1)[-1].split("-", 1)[1], storage.get(k) or b"")
+                 for k in sorted(storage.list(job.file_key))]
+        language = job.dry_run_report.get("language", "")
+        report, parsed, audio = scripts.parse(db, files, language)  # re-validate: content may have changed
+        if not report.ok:
+            job.status, job.error = ImportStatus.FAILED, "Validation failed on commit; upload the files again."
+            job.dry_run_report = {**job.dry_run_report, **report.as_dict()}
+            db.commit()
+            return job_dict(job)
+        counts = scripts.commit(db, language, parsed, audio, created_by=cu.id)
+    except Exception as e:
+        log.exception("script import %s failed on commit", job_id)
+        db.rollback()
+        job = db.get(ImportJob, job_id)
+        job.status = ImportStatus.FAILED
+        job.error = f"The import could not be saved, so nothing was changed ({type(e).__name__})."
+        db.commit()
+        raise HTTPException(500, job.error) from e
+    media_ids = counts.pop("media_segment_ids", [])
+    intro_ids = counts.pop("intro_dialogue_ids", [])
+    job = db.get(ImportJob, job_id)
+    job.counts, job.committed_at = counts, utcnow()
+    media_ingest.enqueue_for_import(db, job, media_ids, intro_ids)
+    db.commit()
+    # The uploaded files are no longer needed: the audio was copied to uploads/audio/.
+    storage.delete_prefix(job.file_key)
     return job_dict(job)
