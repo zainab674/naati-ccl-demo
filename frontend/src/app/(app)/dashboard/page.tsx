@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import AnnouncementCarousel from "@/components/AnnouncementCarousel";
-import { useUser } from "@/components/AppShell";
+import { useHeaderSlot, useUser } from "@/components/AppShell";
 import AttemptRow from "@/components/AttemptRow";
 import OnboardingTour, { type TourStep } from "@/components/OnboardingTour";
 import { Card, cx, ErrorNote, LinkButton, Spinner } from "@/components/ui";
@@ -31,14 +31,14 @@ export default function DashboardPage() {
   const { user } = useUser();
 
   useEffect(() => { api<Dashboard>("/dashboard").then(setD).catch((e) => setError(e.message)); }, []);
+  // The announcement strip sits in the top bar, in the row of the Admin button (client, 2026-12-18).
+  useHeaderSlot(d?.announcements.length ? <AnnouncementCarousel items={d.announcements} /> : null, [d]);
 
   if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!d) return <Spinner />;
 
   return (
     <>
-      <AnnouncementCarousel items={d.announcements} />
-
       <QuickActions d={d} onTour={() => setTour(true)} />
 
       {!d.user.has_active_plan && (

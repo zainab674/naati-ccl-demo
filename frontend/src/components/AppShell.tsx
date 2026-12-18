@@ -17,6 +17,13 @@ export { Logo };
 const UserCtx = createContext<{ user: User; refresh: () => Promise<unknown> } | null>(null);
 export const useUser = () => useContext(UserCtx)!;
 
+/** Lets a page put content in the top bar, beside the Admin button (e.g. the dashboard's announcement strip). */
+const HeaderSlotCtx = createContext<(node: ReactNode) => void>(() => {});
+export function useHeaderSlot(node: ReactNode, deps: unknown[]) {
+  const set = useContext(HeaderSlotCtx);
+  useEffect(() => { set(node); return () => set(null); }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 type NavItem = { href: string; label: string; icon: typeof BookOpen; adminOnly?: boolean };
 type NavGroup = { label: string; icon: typeof BookOpen; items: (NavItem | { label: string; icon: typeof BookOpen; soon: true })[] };
 
@@ -60,6 +67,7 @@ const teacherMayOpen = (path: string) =>
 export default function AppShell({ children, admin }: { children: ReactNode; admin?: boolean }) {
   const [user, setUser] = useState<User | null>(null);
   const [open, setOpen] = useState(false);
+  const [headerSlot, setHeaderSlot] = useState<ReactNode>(null);
   const [foldedGroups, setFoldedGroups] = useState<Set<string>>(new Set());
   // Desktop: the sidebar folds to a rail of icons (remembered on this device). Phones keep the slide-in menu.
   const [rail, setRail] = useState(() => {
@@ -180,6 +188,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
 
   return (
     <UserCtx.Provider value={{ user, refresh: load }}>
+    <HeaderSlotCtx.Provider value={setHeaderSlot}>
       <JobTicker />
       <div className="app-ui flex min-h-screen">
         <aside className={cx("fixed inset-y-0 left-0 z-20 hidden transition-[width] duration-200 lg:block", rail ? "w-16" : "w-60")}>{renderSidebar(rail, true)}</aside>
@@ -192,11 +201,12 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
         <div className={cx("min-w-0 flex-1 transition-[padding] duration-200", rail ? "lg:pl-16" : "lg:pl-60")}>
           {/* Top bar: menu on phones; for admins, the switch between the admin area and the student view (top right). */}
           <header className={cx("sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-8",
-            !isStaff(user) && "lg:hidden")}>
+            !isStaff(user) && !headerSlot && "lg:hidden")}>
             <button onClick={() => setOpen(!open)} aria-label="Menu" className="rounded p-1.5 hover:bg-slate-100 lg:hidden">
               {open ? <X className="size-5" /> : <Menu className="size-5" />}
             </button>
             <div className="lg:hidden"><Logo /></div>
+            {headerSlot && <div className="hidden min-w-0 flex-1 sm:block">{headerSlot}</div>}
             {needsUpgrade && (
               <Link href="/pricing" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 lg:hidden">
                 <Sparkles className="size-4" /> Upgrade</Link>
@@ -211,6 +221,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
           <main className="mx-auto max-w-[1500px] px-4 py-8 sm:px-8">{children}</main>
         </div>
       </div>
+    </HeaderSlotCtx.Provider>
     </UserCtx.Provider>
   );
 }
