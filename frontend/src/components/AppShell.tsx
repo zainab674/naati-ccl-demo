@@ -206,7 +206,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
               {open ? <X className="size-5" /> : <Menu className="size-5" />}
             </button>
             <div className="lg:hidden"><Logo /></div>
-            {headerSlot && <div className="hidden min-w-0 flex-1 sm:block">{headerSlot}</div>}
+            {headerSlot && <div className="hidden min-w-0 flex-1 lg:block">{headerSlot}</div>}
             {needsUpgrade && (
               <Link href="/pricing" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 lg:hidden">
                 <Sparkles className="size-4" /> Upgrade</Link>
@@ -218,6 +218,8 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
               </Link>
             )}
           </header>
+          {/* On phones and tablets the top bar has no room beside the logo, so the page's top-bar content gets its own row. */}
+          {headerSlot && <div className="px-4 pt-4 sm:px-8 lg:hidden">{headerSlot}</div>}
           <main className="mx-auto max-w-[1500px] px-4 py-8 sm:px-8">{children}</main>
         </div>
       </div>
