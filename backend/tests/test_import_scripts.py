@@ -197,3 +197,10 @@ def test_updates_the_earlier_test_import_and_unpublishes_when_the_script_changed
     db.expire_all()
     assert db.scalar(select(Dialogue).where(Dialogue.key == "d00001-fil")) is None
     assert d.status == ContentStatus.DRAFT and d.segments[0].model_answer.startswith("Hello, Dr. Smith.")
+
+
+def test_retired_openai_model_in_env_is_replaced(monkeypatch):
+    from app.settings import Settings
+
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-5-mini")
+    assert Settings().openai_model == "gpt-5.4-mini"

@@ -7,11 +7,16 @@ from functools import lru_cache
 from pathlib import Path
 
 import yaml
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # backend/
 REPO_DIR = BASE_DIR.parent
 CONFIG_DIR = BASE_DIR / "config"
+
+
+# OpenAI models that were retired, and what to use instead.
+RETIRED_OPENAI_MODELS = {"gpt-5-mini": "gpt-5.4-mini", "gpt-5-nano": "gpt-5.4-nano"}
 
 
 class Settings(BaseSettings):
@@ -72,7 +77,13 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5-5"
     openai_api_key: str = ""
-    openai_model: str = "gpt-5.4-mini"  # gpt-5-mini was retired by OpenAI
+    openai_model: str = "gpt-5.4-mini"
+
+    @field_validator("openai_model")
+    @classmethod
+    def _replace_retired_openai_model(cls, v: str) -> str:
+        """A server .env may still name a model OpenAI has since retired (calls then fail with 404)."""
+        return RETIRED_OPENAI_MODELS.get(v.strip(), v.strip())
 
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
