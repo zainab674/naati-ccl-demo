@@ -93,6 +93,32 @@ def test_html_allow_list_keeps_layout_and_styles_but_not_scripts():
     assert "script" not in out and "<figcaption>Cap</figcaption>" in out and "<h5>Small</h5>" in out
 
 
+def test_html_keeps_css_grid_with_nested_functions():
+    out = sanitize('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; '
+                   'grid-template-rows: auto 1fr; position: absolute; z-index: 9">x</div>')
+    assert 'style="display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:16px;grid-template-rows:auto 1fr"' in out
+    assert sanitize('<p style="background: url(https://cdn.example.com/a.png)">x</p>').count("url(https://") == 1
+    for bad in ('background: url(javascript:alert(1))', 'width: expression(alert(1))', 'color: re\\64',
+                'background-image: url(http://tracker.example/x.png)', 'color: red /* x */'):
+        assert "style=" not in sanitize(f'<p style="{bad}">x</p>'), bad
+
+
+def test_html_keeps_inline_svg_but_not_its_scripts():
+    svg = ('<svg viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg" onload="alert(1)">'
+           '<defs><linearGradient id="g1" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#e11"/>'
+           '</linearGradient></defs><path d="M1 1L2 2" fill="url(#g1)" stroke-width="2" onclick="x()"/>'
+           '<use href="#g1"/><use href="https://evil.example/s.svg#a"/><use xlink:href="javascript:alert(1)"/>'
+           '<circle cx="5" cy="5" r="4" style="fill: red"/><script>alert(1)</script>'
+           '<foreignObject><iframe src="https://evil.example/"></iframe></foreignObject>'
+           '<animate attributeName="href" to="javascript:alert(1)"/><a href="javascript:alert(1)">t</a></svg>')
+    out = sanitize(svg)
+    assert '<svg viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg">' in out
+    assert '<linearGradient id="g1" gradientUnits="userSpaceOnUse">' in out and 'fill="url(#g1)"' in out
+    assert '<use href="#g1"></use>' in out and 'style="fill:red"' in out
+    for gone in ("onload", "onclick", "evil.example", "javascript", "script", "foreignObject", "animate"):
+        assert gone not in out, gone
+
+
 def test_courses_csv_pdf_url_is_fetched_once(admin_client, db, monkeypatch):
     calls = []
 

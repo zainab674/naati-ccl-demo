@@ -49,15 +49,15 @@ def decrypt(token: str) -> str | None:
 
 # ------------------------------------------------------------------ theme
 
-DEFAULT_THEME = {"brand_color": "#17805f", "name": "Benchmark Education", "tagline": "NAATI CCL PREP"}
-# Benchmark green (edubenchmark.com/oet). The default palette (frontend/src/app/globals.css); other colours get a
+DEFAULT_THEME = {"brand_color": "#d6303c", "name": "Benchmark Education", "tagline": "NAATI CCL PREP"}
+# Benchmark Education red (edubenchmark.com). The default palette (frontend/src/app/globals.css); other colours get a
 # generated palette.
-DEFAULT_PALETTE = {50: "#edf8f4", 100: "#d3efe5", 200: "#a8dfcc", 300: "#6fcaae", 400: "#3dba95", 500: "#20ad87",
-                   600: "#17805f", 700: "#136b4f", 800: "#105741", 900: "#0d4736", 950: "#072a20"}
-# Benchmark red, the default until 2026-12-16 and a Settings preset: keeps its hand-tuned palette when saved.
-RED_PALETTE = {50: "#fcf1f1", 100: "#f9e0e2", 200: "#f3c1c4", 300: "#ea989e", 400: "#e16a73", 500: "#db4953",
-               600: "#d6303c", 700: "#b62933", 800: "#96222a", 900: "#7c1c23", 950: "#511217"}
-TUNED_PALETTES = {DEFAULT_THEME["brand_color"]: DEFAULT_PALETTE, "#d6303c": RED_PALETTE}
+DEFAULT_PALETTE = {50: "#fcf1f1", 100: "#f9e0e2", 200: "#f3c1c4", 300: "#ea989e", 400: "#e16a73", 500: "#db4953",
+                   600: "#d6303c", 700: "#b62933", 800: "#96222a", 900: "#7c1c23", 950: "#511217"}
+# Benchmark green (edubenchmark.com/oet; OET green #20ad87 as 500), a Settings preset: keeps its hand-tuned palette.
+GREEN_PALETTE = {50: "#edf8f4", 100: "#d3efe5", 200: "#a8dfcc", 300: "#6fcaae", 400: "#3dba95", 500: "#20ad87",
+                 600: "#17805f", 700: "#136b4f", 800: "#105741", 900: "#0d4736", 950: "#072a20"}
+TUNED_PALETTES = {DEFAULT_THEME["brand_color"]: DEFAULT_PALETTE, "#17805f": GREEN_PALETTE}
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 # Shade -> how much white (+) or black (-) to mix into the chosen colour, which is used as shade 600.
 MIX = {50: 0.93, 100: 0.85, 200: 0.70, 300: 0.50, 400: 0.28, 500: 0.12, 600: 0, 700: -0.15, 800: -0.30, 900: -0.42,

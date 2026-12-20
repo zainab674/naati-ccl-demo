@@ -14,22 +14,22 @@
 }
 
 @theme {
-  /* Benchmark green, after edubenchmark.com/oet/dashboard: #20ad87 is the OET card strip (500); 600, used behind
-     white text, is the darkest shade that keeps a 4.5:1 contrast. Admins can pick another colour in Settings > Theme. */
-  --color-brand-50: #edf8f4;
-  --color-brand-100: #d3efe5;
-  --color-brand-200: #a8dfcc;
-  --color-brand-300: #6fcaae;
-  --color-brand-400: #3dba95;
-  --color-brand-500: #20ad87;
-  --color-brand-600: #17805f;
-  --color-brand-700: #136b4f;
-  --color-brand-800: #105741;
-  --color-brand-900: #0d4736;
-  --color-brand-950: #072a20;
+  /* Benchmark Education red (edubenchmark.com), the default. Admins can pick another colour in Settings > Theme. */
+  --color-brand-50: #fcf1f1;
+  --color-brand-100: #f9e0e2;
+  --color-brand-200: #f3c1c4;
+  --color-brand-300: #ea989e;
+  --color-brand-400: #e16a73;
+  --color-brand-500: #db4953;
+  --color-brand-600: #d6303c;
+  --color-brand-700: #b62933;
+  --color-brand-800: #96222a;
+  --color-brand-900: #7c1c23;
+  --color-brand-950: #511217;
   --color-ink: #1f2933;
-  /* App sidebar: OET navy with the default green, the darkest brand shade with any other colour (lib/theme.ts). */
-  --color-sidebar: #0c3a5e;
+  /* App sidebar: charcoal with the default red, OET navy with Benchmark green, otherwise the darkest brand shade
+     (lib/theme.ts). */
+  --color-sidebar: #212121;
   /* OET dashboard: navy action cards, blue page headings, grey panels. */
   --color-oet-navy: #003471;
   --color-oet-heading: #305690;
@@ -115,6 +115,9 @@ body {
 .lesson-html td, .lesson-html th { border: 1px solid #e2e8f0; padding: 0.35rem 0.6rem; }
 .lesson-html blockquote { border-left: 3px solid #cbd5e1; padding-left: 0.8rem; color: #475569; }
 .lesson-html img { max-width: 100%; height: auto; }
+/* Inline SVG icons sit in the line of text, as in a browser's own default (Tailwind's base makes every svg a block).
+   :where keeps it weak, so the lesson's own styles and classes win. */
+.lesson-html :where(svg) { display: inline-block; vertical-align: middle; max-width: 100%; }
 .lesson-html h1 { font-size: 1.5rem; font-weight: 700; margin: 1.4rem 0 0.6rem; }
 .lesson-html h4 { font-size: 1rem; font-weight: 600; margin: 0.9rem 0 0.4rem; }
 .lesson-html h5, .lesson-html h6 { font-size: 0.9rem; font-weight: 600; margin: 0.8rem 0 0.3rem; }

@@ -4,14 +4,14 @@ export type Theme = {
   brand_color: string; name: string; tagline: string; logo_url: string | null; hero_url?: string | null; palette: Record<string, string>;
 };
 
-export const DEFAULT_THEME: Theme = { brand_color: "#17805f", name: "Benchmark Education", tagline: "NAATI CCL PREP", logo_url: null, hero_url: null, palette: {} };
+export const DEFAULT_THEME: Theme = { brand_color: "#d6303c", name: "Benchmark Education", tagline: "NAATI CCL PREP", logo_url: null, hero_url: null, palette: {} };
 
-/** The sidebar colour for a theme: OET navy (globals.css) with the default green, charcoal with Benchmark red (the look
- *  before 2026-12-16), otherwise the brand's darkest shade. null = keep the globals.css navy. */
+/** The sidebar colour for a theme: charcoal (globals.css) with the default Benchmark red, OET navy with Benchmark
+ *  green (edubenchmark.com/oet), otherwise the brand's darkest shade. null = keep the globals.css charcoal. */
 export function sidebarColor(brandColor: string, palette: Record<string, string>): string | null {
   const brand = brandColor.toLowerCase();
   if (brand === DEFAULT_THEME.brand_color) return null;
-  if (brand === "#d6303c") return "#212121";
+  if (brand === "#17805f") return "#0c3a5e";
   const dark = palette["950"];
   return dark && /^#[0-9a-f]{6}$/i.test(dark) ? dark : null;
 }
