@@ -123,6 +123,11 @@ def create_course(body: CourseIn, cu: CurrentUser = Depends(require_staff), db: 
 def update_course(course_id: uuid.UUID, body: CourseIn, cu: CurrentUser = Depends(require_staff),
                   db: Session = Depends(get_db)):
     c = _course(db, course_id, cu)
+    for field in ("key", "title"):
+        if field in body.model_fields_set and not (getattr(body, field) or "").strip():
+            raise HTTPException(400, f"The course {field} cannot be empty")
+    if body.key and db.scalar(select(Course.id).where(Course.key == body.key, Course.id != c.id)):
+        raise HTTPException(409, "A course with this key already exists")
     _apply_course_language(db, c, body)
     if "plan_keys" in body.model_fields_set:
         set_plan_keys(db, c, body.plan_keys)
@@ -215,7 +220,10 @@ def _apply_lesson(db: Session, lesson: Lesson, body: LessonIn) -> None:
 def create_lesson(course_id: uuid.UUID, body: LessonIn, cu: CurrentUser = Depends(require_staff),
                   db: Session = Depends(get_db)):
     c = _course(db, course_id, cu)
-    number = body.lesson_number or (max([lesson.lesson_number for lesson in c.lessons] or [0]) + 1)
+    used = [lesson.lesson_number for lesson in c.lessons]
+    if body.lesson_number in used:
+        raise HTTPException(409, f"Lesson number {body.lesson_number} is already used")
+    number = body.lesson_number or max(used or [0]) + 1
     lesson = Lesson(course_id=c.id, lesson_number=number, title=body.title or f"Lesson {number}")
     db.add(lesson)
     db.flush()

@@ -3,6 +3,7 @@ import json
 import math
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
@@ -12,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db, utcnow
 from ..deps import CurrentUser, current_user, ensure_access, has_active_plan, is_locked
-from ..models import (AttemptStatus, ContentStatus, Dialogue, DialogueAttempt, LanguagePair, MockTest, MockTestAttempt,
+from ..models import (AttemptStatus, ContentStatus, Dialogue, DialogueAttempt, Difficulty, LanguagePair, MockTest, MockTestAttempt,
                       RecordStatus, ScoringStatus, Topic)
 from ..services import attempts as svc
 from ..services import languages, performance, protection, ratelimit
@@ -98,7 +99,7 @@ def _pair_filter(db: Session, cu: CurrentUser, language: str):
 
 
 @router.get("/dialogues")
-def dialogues(topic: str = "", difficulty: str = "", language: str = "", cu: CurrentUser = Depends(current_user),
+def dialogues(topic: str = "", difficulty: Difficulty | Literal[""] = "", language: str = "", cu: CurrentUser = Depends(current_user),
               db: Session = Depends(get_db)):
     """language: "" = the student's own language (all if not chosen), "all", or a language code."""
     query = select(Dialogue).where(Dialogue.status == ContentStatus.PUBLISHED).order_by(Dialogue.sort_order, Dialogue.title)

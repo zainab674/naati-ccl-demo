@@ -122,3 +122,9 @@ def test_replacing_a_file_removes_the_old_one(admin_client, db):
 def test_students_cannot_manage_resources(student_client):
     assert student_client.get("/api/admin/resources").status_code == 403
     assert student_client.post("/api/admin/resources", json={"key": "k-1", "title": "t", "type": "Link"}).status_code == 403
+
+
+def test_unsafe_link_is_refused_even_in_a_draft(admin_client):
+    r = admin_client.post("/api/admin/resources", json={"key": "unsafe-link", "title": "Unsafe", "type": "Link",
+                                                        "external_url": "javascript:alert(1)"})
+    assert r.status_code == 400 and "https://" in r.json()["detail"]

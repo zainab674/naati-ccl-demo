@@ -1,6 +1,7 @@
 """Admin content management: dialogues (segments, meaning units) and mock tests. Courses: admin_courses.py."""
 import re
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -76,12 +77,12 @@ def dialogue_summary(d: Dialogue) -> dict:
 
 
 @router.get("/dialogues")
-def list_dialogues(q: str = "", status: str = "", language: str = "", db: Session = Depends(get_db)):
+def list_dialogues(q: str = "", status: ContentStatus | Literal[""] = "", language: str = "", db: Session = Depends(get_db)):
     query = select(Dialogue).order_by(Dialogue.sort_order, Dialogue.title)
     if language:
         query = query.where(Dialogue.language_pair_id == _pair(db, language).id)
     if status:
-        query = query.where(Dialogue.status == ContentStatus(status))
+        query = query.where(Dialogue.status == status)
     if q:
         like = f"%{q.lower()}%"
         query = query.where(func.lower(Dialogue.title).like(like) | func.lower(Dialogue.key).like(like))
@@ -190,7 +191,7 @@ def update_segment(segment_id: uuid.UUID, body: SegmentIn, db: Session = Depends
     changed = False
     for field in body.model_fields_set:
         value = getattr(body, field)
-        if getattr(s, field) != value:
+        if value is not None and getattr(s, field) != value:
             setattr(s, field, value)
             changed = True
     if changed:

@@ -98,3 +98,32 @@ def test_public_get_shares_with_allowed_origins_only(client, monkeypatch):
     assert "access-control-allow-origin" not in client.get("/api/public/plans", headers={"Origin": "https://evil.example"}).headers
     # Only public reads: logged-in data is never shared cross-origin.
     assert "access-control-allow-origin" not in client.get("/api/me", headers={"Origin": "https://edubenchmark.com"}).headers
+
+
+def test_null_characters_are_refused_not_a_crash(client):
+    assert client.post("/api/auth/login", json={"email": "a\x00b", "password": "x"}).status_code == 422
+    assert client.get("/api/public/join/a%00b").status_code == 422
+    signup(client)
+    assert client.get("/api/dialogues?topic=%00").status_code == 422
+    assert client.patch("/api/me", json={"last_name": "a\x00b"}).status_code == 422
+    r = client.patch("/api/me", json={"first_name": None, "last_name": None})
+    assert r.status_code == 200 and r.json()["first_name"]
+
+
+def test_unknown_filters_and_duplicate_keys_get_clear_answers(client, db):
+    from .conftest import login
+    from .factories import make_course
+    a = make_course(db, key="course-a", lessons=1)
+    make_course(db, key="course-b", lessons=1)
+    login(client, "admin@example.com", "admin-pass-123")
+    for url in ("/api/admin/students?status=abc", "/api/admin/students?teacher=abc", "/api/admin/dialogues?status=abc",
+                "/api/dialogues?difficulty=abc"):
+        assert client.get(url).status_code == 422, url
+    r = client.patch(f"/api/admin/courses/{a.id}", json={"key": "course-b"})
+    assert r.status_code == 409 and "already exists" in r.json()["detail"]
+    assert client.patch(f"/api/admin/courses/{a.id}", json={"title": " "}).status_code == 400
+    number = client.get(f"/api/admin/courses/{a.id}").json()["lessons"][0]["lesson_number"]
+    r = client.post(f"/api/admin/courses/{a.id}/lessons", json={"title": "x", "lesson_number": number})
+    assert r.status_code == 409 and "already used" in r.json()["detail"]
+    lesson = client.get(f"/api/admin/courses/{a.id}").json()["lessons"][0]["id"]
+    assert client.patch(f"/api/admin/lessons/{lesson}", json={"title": None}).status_code == 409

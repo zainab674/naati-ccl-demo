@@ -1,8 +1,9 @@
 """Sign up, login, logout, password reset, profile."""
 from datetime import date, timedelta
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -43,8 +44,18 @@ def _norm_email(email: str) -> str:
     return email.strip().lower()
 
 
+# Spaces are trimmed before the length check, so a name of only spaces is refused.
+FirstName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+def _check_exam_date(value: date | None, current: date | None = None) -> None:
+    """A new test date must be today or later (one day of slack for time zones). A saved date may pass by itself."""
+    if value and value != current and value < utcnow().date() - timedelta(days=1):
+        raise HTTPException(400, "Your exam date is in the past. Choose a future date or leave it empty.")
+
+
 class SignupIn(BaseModel):
-    first_name: str = Field(min_length=1, max_length=100)
+    first_name: FirstName
     last_name: str = Field(default="", max_length=100)
     email: EmailStr
     password: str = Field(min_length=MIN_PASSWORD, max_length=200)
@@ -59,6 +70,7 @@ def signup(body: SignupIn, request: Request, response: Response, db: Session = D
     ratelimit.enforce(f"signup:{client_ip(request)}", 10)
     if not body.accept_terms:
         raise HTTPException(400, "Please accept the Terms and Privacy Policy")
+    _check_exam_date(body.target_exam_date)
     email = _norm_email(body.email)
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "An account with this email already exists. Sign in or reset your password.")
@@ -161,7 +173,7 @@ def me(cu: CurrentUser = Depends(current_user)):
 
 
 class MeIn(BaseModel):
-    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    first_name: FirstName | None = None
     last_name: str | None = Field(default=None, max_length=100)
     target_exam_date: date | None = None
     language: str | None = None  # LOTE code; null clears it (staff only: a student must keep a language)
@@ -170,6 +182,7 @@ class MeIn(BaseModel):
 @router.patch("/me")
 def update_me(body: MeIn, cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
     user = db.get(User, cu.id)
+    _check_exam_date(body.target_exam_date, user.target_exam_date)
     if "language" in body.model_fields_set:
         lote = languages.lote_by_code(db, body.language) if body.language else None
         if body.language and not lote:
@@ -179,6 +192,8 @@ def update_me(body: MeIn, cu: CurrentUser = Depends(current_user), db: Session =
         user.preferred_language_id = lote.id if lote else None
     for field in body.model_fields_set - {"language"}:
         value = getattr(body, field)
+        if value is None and field != "target_exam_date":
+            continue  # names cannot be cleared to null
         setattr(user, field, value.strip() if isinstance(value, str) else value)
     db.commit()
     db.refresh(user)

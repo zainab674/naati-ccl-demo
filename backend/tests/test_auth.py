@@ -90,3 +90,23 @@ def test_admin_role_and_profile(client, db):
     r = client.patch("/api/me", json={"first_name": "Ada", "target_exam_date": "2027-02-01"})
     assert r.json()["first_name"] == "Ada" and r.json()["target_exam_date"] == "2027-02-01"
     assert db.scalar(select(User).where(User.email == "admin@example.com")).last_login_at is not None
+
+
+def test_blank_name_and_past_exam_date_refused(client):
+    body = {"first_name": "   ", "email": "blank@example.com", "password": "longenough", "accept_terms": True,
+            "language": "fil"}
+    assert client.post("/api/auth/signup", json=body).status_code == 422
+    r = client.post("/api/auth/signup", json={**body, "first_name": "Ana", "target_exam_date": "2001-01-01"})
+    assert r.status_code == 400 and "past" in r.json()["detail"]
+    signup(client)
+    assert client.patch("/api/me", json={"first_name": "  "}).status_code == 422
+    assert client.patch("/api/me", json={"target_exam_date": "2001-01-01"}).status_code == 400
+
+
+def test_saved_exam_date_that_has_passed_does_not_block_profile_edits(client, db):
+    from datetime import date
+    signup(client)
+    user = db.scalar(select(User).where(User.email == "student@example.com"))
+    user.target_exam_date = date(2020, 1, 1)
+    db.commit()
+    assert client.patch("/api/me", json={"first_name": "Ana", "target_exam_date": "2020-01-01"}).status_code == 200

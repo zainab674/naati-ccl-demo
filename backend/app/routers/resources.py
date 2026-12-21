@@ -143,7 +143,10 @@ def _apply(db: Session, r: Resource, body: ResourceIn) -> None:
     if "type" in fields and body.type:
         r.resource_type = body.type
     if "external_url" in fields:
-        r.external_url = (body.external_url or "").strip()
+        url = (body.external_url or "").strip()
+        if url and not svc.valid_url(url):
+            raise HTTPException(400, "The external link must start with https://")
+        r.external_url = url
     if "html_content" in fields:
         r.html_content = sanitize(body.html_content or "")
     if "language" in fields:

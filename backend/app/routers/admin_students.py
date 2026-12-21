@@ -1,5 +1,6 @@
 """Admin: students, review queue, attempt review with overrides (AdminReview) and recalculation."""
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -37,18 +38,19 @@ def _status_clause(status: SubscriptionStatus):
 
 
 @router.get("/students")
-def students(q: str = "", status: str = "", teacher: str = "", cu: CurrentUser = Depends(require_staff),
+def students(q: str = "", status: SubscriptionStatus | Literal[""] = "",
+             teacher: uuid.UUID | Literal["none", ""] = "", cu: CurrentUser = Depends(require_staff),
              db: Session = Depends(get_db)):
     """A teacher gets their own students. An admin gets everyone, or one teacher's (teacher=<id>, "none" = no teacher)."""
     query = teachers.scope_students(select(User).where(User.role == UserRole.STUDENT), cu.user).order_by(User.created_at.desc())
     if teacher and cu.user.is_admin:
-        query = query.where(User.teacher_id.is_(None) if teacher == "none" else User.teacher_id == uuid.UUID(teacher))
+        query = query.where(User.teacher_id.is_(None) if teacher == "none" else User.teacher_id == teacher)
     if q:
         like = f"%{q.lower()}%"
         query = query.where(or_(func.lower(User.email).like(like), func.lower(User.first_name).like(like),
                                 func.lower(User.last_name).like(like)))
     if status:
-        query = query.where(_status_clause(SubscriptionStatus(status)))
+        query = query.where(_status_clause(status))
     rows = db.scalars(query.limit(500)).all()
     ids = [u.id for u in rows]
     stats = {uid: (n, avg, last) for uid, n, avg, last in db.execute(
