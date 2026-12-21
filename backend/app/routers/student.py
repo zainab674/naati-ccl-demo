@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db, utcnow
 from ..deps import CurrentUser, current_user, ensure_access, has_active_plan, is_locked
@@ -102,7 +102,8 @@ def _pair_filter(db: Session, cu: CurrentUser, language: str):
 def dialogues(topic: str = "", difficulty: Difficulty | Literal[""] = "", language: str = "", cu: CurrentUser = Depends(current_user),
               db: Session = Depends(get_db)):
     """language: "" = the student's own language (all if not chosen), "all", or a language code."""
-    query = select(Dialogue).where(Dialogue.status == ContentStatus.PUBLISHED).order_by(Dialogue.sort_order, Dialogue.title)
+    query = (select(Dialogue).options(selectinload(Dialogue.segments)).where(Dialogue.status == ContentStatus.PUBLISHED)
+             .order_by(Dialogue.sort_order, Dialogue.title))
     pair = _pair_filter(db, cu, language)
     if pair:
         query = query.where(Dialogue.language_pair_id == pair.id)

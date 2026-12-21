@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
 from ..deps import require_admin
@@ -78,7 +78,9 @@ def dialogue_summary(d: Dialogue) -> dict:
 
 @router.get("/dialogues")
 def list_dialogues(q: str = "", status: ContentStatus | Literal[""] = "", language: str = "", db: Session = Depends(get_db)):
-    query = select(Dialogue).order_by(Dialogue.sort_order, Dialogue.title)
+    # Load segments and meaning units in two queries, not one per dialogue and segment (the live library has hundreds).
+    query = (select(Dialogue).options(selectinload(Dialogue.segments).selectinload(Segment.meaning_units))
+             .order_by(Dialogue.sort_order, Dialogue.title))
     if language:
         query = query.where(Dialogue.language_pair_id == _pair(db, language).id)
     if status:

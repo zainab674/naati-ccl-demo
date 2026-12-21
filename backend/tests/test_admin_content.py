@@ -1,5 +1,7 @@
-from sqlalchemy import select
+import pytest
+from sqlalchemy import event, select
 
+from app.db import engine
 from app.models import ContentStatus, Dialogue, Job, MeaningUnit
 
 from .factories import make_course, make_dialogue
@@ -171,3 +173,23 @@ def test_delete_mock_test(admin_client, db):
     db.commit()
     r = admin_client.delete(f"/api/admin/mock-tests/{sat.id}")
     assert r.status_code == 409 and "Archived" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("url", ["/api/admin/dialogues", "/api/dialogues?language=all"])
+def test_dialogue_lists_do_not_query_per_dialogue(admin_client, db, url):
+    """The live library has hundreds of dialogues: the number of queries must not grow with it."""
+    def queries() -> int:
+        seen = []
+        listener = lambda *a: seen.append(a[2])  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin_client.get(url).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    make_dialogue(db, key="one")
+    few = queries()
+    for i in range(6):
+        make_dialogue(db, key=f"more-{i}")
+    assert queries() == few
