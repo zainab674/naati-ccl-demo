@@ -18,14 +18,14 @@
     {
       "name": "api-5434",
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--port", "8000", "--reload", "--reload-dir", "backend/app"],
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--port", "8000", "--timeout-keep-alive", "130", "--reload", "--reload-dir", "backend/app"],
       "env": {"DATABASE_URL": "postgresql+psycopg://ccl:ccl@localhost:5434/ccl", "CORS_ORIGINS": "http://localhost:3001"},
       "port": 8000
     },
     {
       "name": "api",
       "runtimeExecutable": "backend/.venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--port", "8000", "--reload", "--reload-dir", "backend/app"],
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "backend", "--port", "8000", "--timeout-keep-alive", "130", "--reload", "--reload-dir", "backend/app"],
       "port": 8000
     },
     {
