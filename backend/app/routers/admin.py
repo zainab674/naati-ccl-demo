@@ -35,6 +35,7 @@ def overview(cu: CurrentUser = Depends(require_staff), db: Session = Depends(get
         "new_accounts_days": new_days,
         "active_students": count(students.where(User.subscription_status.in_(ACTIVE_PLAN_STATUSES))),
         "dialogues_published": count(select(Dialogue.id).where(Dialogue.status == ContentStatus.PUBLISHED)),
+        "dialogues_draft": count(select(Dialogue.id).where(Dialogue.status == ContentStatus.DRAFT)),
         "dialogues_total": count(select(Dialogue.id)),
         "courses": count(courses),
         "attempts": count(attempts),
