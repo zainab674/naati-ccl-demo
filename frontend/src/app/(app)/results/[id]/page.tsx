@@ -20,13 +20,19 @@ export default function ResultsPage() {
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
+    let loaded = false;
     const load = async () => {
       try {
         const x = await api<Results>(`/attempts/${id}/results`);
         if (!alive) return;
         setR(x);
+        loaded = true;
         if (SCORING.includes(x.scoring_status)) timer = setTimeout(load, 4000);
-      } catch (e) { if (alive) setError((e as Error).message); }
+      } catch (e) {
+        if (!alive) return;
+        // A dropped connection while waiting for the score must not replace the page: keep it and ask again.
+        if (loaded) timer = setTimeout(load, 8000); else setError((e as Error).message);
+      }
     };
     load();
     return () => { alive = false; clearTimeout(timer); };

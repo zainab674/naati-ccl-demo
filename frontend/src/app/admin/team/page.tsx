@@ -37,7 +37,7 @@ export default function AdminTeam() {
         actions={<Button onClick={() => setAdding(true)}><UserPlus className="size-4" /> Add team member</Button>} />
       {notice && <div className="mb-4"><SuccessNote>{notice}</SuccessNote></div>}
       {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}
-      {!rows ? <Spinner /> : (
+      {!rows ? !error && <Spinner /> : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
@@ -52,7 +52,11 @@ export default function AdminTeam() {
                       <div className="text-xs text-slate-500">{m.email}{!m.is_active && <Badge className="ml-2">Deactivated</Badge>}</div></td>
                     <td>
                       <select className={`${inputClass} mt-0 !w-32`} value={m.role} disabled={self}
-                        onChange={(e) => update(m, { role: e.target.value }, `${m.email} is now ${e.target.value === "admin" ? "an admin" : "a teacher"}.`)}>
+                        onChange={(e) => {
+                          const role = e.target.value;
+                          if (role === "admin" && !confirm(`Make ${m.email} an admin? They will be able to change all content, plans, settings and the team.`)) return;
+                          update(m, { role }, `${m.email} is now ${role === "admin" ? "an admin" : "a teacher"}.`);
+                        }}>
                         <option value="teacher">Teacher</option><option value="admin">Admin</option>
                       </select>
                     </td>
@@ -60,8 +64,10 @@ export default function AdminTeam() {
                     <td>{fmtDate(m.created_at)}</td>
                     <td className="pr-5 text-right">
                       {!self && <div className="flex justify-end gap-2">
-                        <Button size="sm" variant="ghost" onClick={() => update(m, { is_active: !m.is_active },
-                          m.is_active ? `${m.email} is deactivated and signed out.` : `${m.email} can sign in again.`)}>
+                        <Button size="sm" variant="ghost" onClick={() => {
+                          if (m.is_active && !confirm(`Deactivate ${m.email}? They will be signed out and cannot sign in until reactivated.`)) return;
+                          update(m, { is_active: !m.is_active }, m.is_active ? `${m.email} is deactivated and signed out.` : `${m.email} can sign in again.`);
+                        }}>
                           {m.is_active ? "Deactivate" : "Reactivate"}</Button>
                         <Button size="sm" variant="ghost" onClick={() => {
                           if (confirm(`Remove ${m.email} from the team? Their account stays, as a student account.`))

@@ -17,7 +17,7 @@ export default function Resources() {
   const [error, setError] = useState("");
   useEffect(() => {
     let stale = false; // a slower earlier request must not overwrite a newer filter's results
-    api<ResourceItem[]>(`/resources?type=${type}&language=${language}`).then((d) => { if (!stale) setItems(d); }).catch((e) => setError(e.message));
+    api<ResourceItem[]>(`/resources?type=${type}&language=${language}`).then((d) => { if (!stale) { setItems(d); setError(""); } }).catch((e) => setError(e.message));
     return () => { stale = true; };
   }, [type, language]);
 
@@ -38,7 +38,7 @@ export default function Resources() {
           {RESOURCE_TYPES.map((t) => <button key={t} className={chip(type === t)} onClick={() => setType(t)}>{TYPE_LABEL[t]}</button>)}
         </div>
         {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}
-        {!items ? <Spinner /> : items.length === 0 ? <p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">No resources match these filters.</p> : (
+        {!items ? !error && <Spinner /> : items.length === 0 ? <p className="rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">No resources match these filters.</p> : (
           <div className="space-y-3.5">
             {items.map((r) => (
               <article key={r.id} className="grid items-center gap-4 rounded-xl border border-slate-200 p-4 grid-cols-[6rem_minmax(0,1fr)] sm:grid-cols-[9rem_minmax(0,1fr)_auto]">

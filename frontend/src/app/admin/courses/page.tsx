@@ -41,7 +41,7 @@ export default function AdminCourses() {
           : "Courses you create are shown only to your own students, alongside Benchmark's courses."}
         actions={<Button onClick={() => setCreating(true)}>New course</Button>} />
       {error && !creating && <ErrorNote>{error}</ErrorNote>}
-      {!rows ? <Spinner /> : (
+      {!rows ? !error && <Spinner /> : (
         <Card>
           <ul className="divide-y divide-slate-100">
             {rows.map((c) => (

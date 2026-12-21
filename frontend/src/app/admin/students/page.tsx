@@ -46,7 +46,7 @@ export default function AdminStudents() {
   const [emailing, setEmailing] = useState(false);
 
   const load = useCallback(() => api<Row[]>(`/admin/students?q=${encodeURIComponent(q)}&status=${status}&teacher=${teacher}`)
-    .then(setRows).catch((e) => setError(e.message)), [q, status, teacher]);
+    .then((d) => { setRows(d); setError(""); }).catch((e) => setError(e.message)), [q, status, teacher]);
   useEffect(() => {
     const t = setTimeout(load, 200);
     return () => clearTimeout(t);
@@ -76,7 +76,7 @@ export default function AdminStudents() {
         </select>}
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
-      {!rows ? <Spinner /> : (
+      {!rows ? !error && <Spinner /> : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-slate-500">

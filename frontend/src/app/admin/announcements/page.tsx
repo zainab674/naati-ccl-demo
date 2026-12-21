@@ -73,7 +73,7 @@ export default function AdminAnnouncements() {
       <PageHeader title="Announcements" subtitle="Slides in the carousel at the top of the student dashboard: live group sessions, 1-on-1 classes and news."
         actions={<Button onClick={() => open()}><Plus className="size-4" /> New announcement</Button>} />
       {error && !form && <ErrorNote>{error}</ErrorNote>}
-      {!rows ? <Spinner /> : rows.length === 0 ? (
+      {!rows ? !error && <Spinner /> : rows.length === 0 ? (
         <Card className="p-8 text-center text-sm text-slate-500"><Megaphone className="mx-auto mb-2 size-6" />No announcements yet. The carousel is hidden until one is published.</Card>
       ) : (
         <Card className="overflow-x-auto">

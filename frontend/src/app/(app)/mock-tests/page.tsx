@@ -61,12 +61,12 @@ function MockTest() {
   useEffect(() => {
     let stale = false; // a slower earlier request must not overwrite a newer filter's results
     api<DialogueItem[]>(`/dialogues?topic=${encodeURIComponent(topic)}&difficulty=${difficulty}&language=${language}`)
-      .then((d) => { if (!stale) setDialogues(d); }).catch((e) => setError(e.message));
+      .then((d) => { if (!stale) { setDialogues(d); setError(""); } }).catch((e) => setError(e.message));
     return () => { stale = true; };
   }, [topic, difficulty, language]);
   useEffect(() => {
     let stale = false;
-    api<MockItem[]>(`/mock-tests?language=${language}`).then((d) => { if (!stale) setMocks(d); }).catch((e) => setError(e.message));
+    api<MockItem[]>(`/mock-tests?language=${language}`).then((d) => { if (!stale) { setMocks(d); setError(""); } }).catch((e) => setError(e.message));
     return () => { stale = true; };
   }, [language]);
 
@@ -121,7 +121,7 @@ function MockTest() {
             </select></label>
         </div>
         {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
-        {!rows ? <Spinner /> : rows.length === 0 ? <p className="mt-5 rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">No activities match these filters.</p> : (
+        {!rows ? !error && <Spinner /> : rows.length === 0 ? <p className="mt-5 rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">No activities match these filters.</p> : (
           <div className="mt-5 space-y-3">
             {rows.map((a) => <ActivityRow key={a.id} a={a} starting={starting === a.id} onStart={() => start(a)} />)}
           </div>

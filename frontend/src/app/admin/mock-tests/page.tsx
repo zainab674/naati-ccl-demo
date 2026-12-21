@@ -57,7 +57,7 @@ export default function AdminMockTests() {
       <PageHeader title="Mock tests" subtitle="A mock test is two dialogues, scored out of 90."
         actions={<Button onClick={() => { setError(""); setForm(EMPTY); }}>New mock test</Button>} />
       {error && !form && <ErrorNote>{error}</ErrorNote>}
-      {!mocks ? <Spinner /> : (
+      {!mocks ? !error && <Spinner /> : (
         <div className="grid gap-4 md:grid-cols-2">
           {mocks.map((m) => (
             <Card key={m.id} className="p-5" onClick={() => {

@@ -31,7 +31,7 @@ export default function AdminDialogues() {
 
   useEffect(() => {
     const t = setTimeout(() => {
-      api<DialogueRow[]>(`/admin/dialogues?q=${encodeURIComponent(q)}&status=${status}&language=${language}`).then(setRows).catch((e) => setError(e.message));
+      api<DialogueRow[]>(`/admin/dialogues?q=${encodeURIComponent(q)}&status=${status}&language=${language}`).then((d) => { setRows(d); setError(""); }).catch((e) => setError(e.message));
     }, 200);
     return () => clearTimeout(t);
   }, [q, status, language, reload]);
@@ -64,7 +64,7 @@ export default function AdminDialogues() {
         </select>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
-      {!rows ? <Spinner /> : (
+      {!rows ? !error && <Spinner /> : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-slate-500">

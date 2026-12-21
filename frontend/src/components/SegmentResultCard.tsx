@@ -26,6 +26,8 @@ function Row({ label, tone, deduction, children, extra }: { label: string; tone:
 export default function SegmentResultCard({ seg, recordingUrl, defaultOpen, actions }:
   { seg: SegmentResult; recordingUrl?: string; defaultOpen?: boolean; actions?: (kind: string, item: { id: string; deduction: number | null }) => ReactNode }) {
   const [open, setOpen] = useState(!!defaultOpen);
+  // Not marked yet: "0 issues" would read as a perfect answer.
+  const pending = !seg.skipped && ["Pending", "Processing"].includes(seg.scoring_status);
   const errors = seg.accuracy.filter((a) => a.result !== "Correct").length + seg.insertions.length + seg.language.length + seg.fluency.length;
   return (
     <Card className="overflow-hidden">
@@ -35,11 +37,14 @@ export default function SegmentResultCard({ seg, recordingUrl, defaultOpen, acti
         <span className="flex-1 truncate text-sm text-slate-500">{seg.skipped ? "Not answered" : ""}</span>
         {seg.needs_review && !seg.reviewed && <Badge tone="amber">Under review</Badge>}
         {seg.reviewed && <Badge tone="violet">Reviewed by a teacher</Badge>}
-        <span className="text-xs text-slate-500">{errors} issue{errors === 1 ? "" : "s"}</span>
-        <span className={cx("w-12 text-right text-sm font-semibold tabular-nums", seg.deductions.total ? "text-rose-700" : "text-emerald-700")}>{fmtDed(seg.deductions.total)}</span>
+        {pending ? <span className="text-xs text-slate-500">Scoring…</span> : <>
+          <span className="text-xs text-slate-500">{errors} issue{errors === 1 ? "" : "s"}</span>
+          <span className={cx("w-12 text-right text-sm font-semibold tabular-nums", seg.deductions.total ? "text-rose-700" : "text-emerald-700")}>{fmtDed(seg.deductions.total)}</span>
+        </>}
         <ChevronDown className={cx("size-4 text-slate-400 transition-transform", open && "rotate-180")} />
       </button>
-      {open && (
+      {open && pending && <p className="border-t border-slate-100 px-5 py-5 text-sm text-slate-500">This segment is still being scored. Your feedback appears here when it is ready.</p>}
+      {open && !pending && (
         <div className="space-y-5 border-t border-slate-100 px-5 py-5">
           <div className="grid gap-4 md:grid-cols-2">
             {seg.source_transcript !== null && (

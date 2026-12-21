@@ -596,7 +596,9 @@ export default function Player() {
         <Card className="max-w-lg p-10 text-center">
           <CheckCircle2 className="mx-auto size-10" style={{ color: BRAND }} />
           <h1 className="mt-4 text-xl font-semibold">Submitted</h1>
-          <p className="mt-2 text-sm text-slate-600">We are transcribing and scoring your answers. This usually takes a few minutes; we will email you when your results are ready.</p>
+          <p className="mt-2 text-sm text-slate-600">{st.status !== "In Progress"
+            ? "You have already submitted this test. Open your results to see your score, or how far the scoring has got."
+            : "We are transcribing and scoring your answers. This usually takes a few minutes; we will email you when your results are ready."}</p>
           <div className="mt-6 flex justify-center gap-3">
             <Link href={`/results/${id}`} className="inline-flex h-10 items-center rounded-[20px] px-6 text-[13px] font-semibold text-white" style={{ background: BRAND }}>View results</Link>
             <Link href="/dashboard" className="inline-flex h-10 items-center rounded-[20px] px-6 text-[13px] font-semibold text-slate-600 hover:bg-slate-100">Dashboard</Link>

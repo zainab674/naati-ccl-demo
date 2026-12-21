@@ -99,8 +99,8 @@ export default function AccountPage() {
       <Card className="mb-6 p-6">
         <h2 className="font-semibold">Profile</h2>
         <form onSubmit={saveProfile} className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field label="First name" required value={profile.first_name} onChange={(e) => setProfile({ ...profile, first_name: e.target.value })} />
-          <Field label="Last name" value={profile.last_name} onChange={(e) => setProfile({ ...profile, last_name: e.target.value })} />
+          <Field label="First name" required maxLength={100} value={profile.first_name} onChange={(e) => setProfile({ ...profile, first_name: e.target.value })} />
+          <Field label="Last name" maxLength={100} value={profile.last_name} onChange={(e) => setProfile({ ...profile, last_name: e.target.value })} />
           <label className="block"><span className="text-sm font-medium text-slate-700">Your CCL language</span>
             <select className={inputClass} value={profile.language} onChange={(e) => setProfile({ ...profile, language: e.target.value })}
               required={user.role === "student"}>

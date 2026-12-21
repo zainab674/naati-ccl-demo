@@ -87,7 +87,7 @@ export default function AdminResources() {
       <PageHeader title="Resources" subtitle="Ebooks, glossaries, worksheets, audio, video, articles and links for students."
         actions={<Button onClick={() => open()}>New resource</Button>} />
       {error && !form && <ErrorNote>{error}</ErrorNote>}
-      {!rows ? <Spinner /> : (
+      {!rows ? !error && <Spinner /> : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-slate-500">

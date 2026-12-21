@@ -7,10 +7,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
 
-import { api, isStaff, type User } from "@/lib/api";
+import { api, ApiError, isStaff, type User } from "@/lib/api";
 import { JobTicker } from "./JobTicker";
 import { Logo } from "./Logo";
-import { cx, Spinner } from "./ui";
+import { Button, Card, cx, Spinner } from "./ui";
 
 export { Logo };
 
@@ -66,6 +66,7 @@ const teacherMayOpen = (path: string) =>
 
 export default function AppShell({ children, admin }: { children: ReactNode; admin?: boolean }) {
   const [user, setUser] = useState<User | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [open, setOpen] = useState(false);
   const [headerSlot, setHeaderSlot] = useState<ReactNode>(null);
   const [foldedGroups, setFoldedGroups] = useState<Set<string>>(new Set());
@@ -83,11 +84,28 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   const load = useCallback(() => api<User>("/me").then((u) => {
     if (admin && !isStaff(u)) { router.replace("/dashboard"); return; }
     setUser(u);
+    setLoadError("");
   }), [admin, router]);
   const blocked = !!(admin && user?.role === "teacher" && !teacherMayOpen(pathname));
   useEffect(() => { if (blocked) router.replace("/admin"); }, [blocked, router]);
-  useEffect(() => { load().catch(() => {}); }, [load]);
+  // 401 goes to the sign-in page by itself (lib/api.ts); anything else is shown, and tried again when back online.
+  const firstLoad = useCallback(() => load().catch((e) => { if ((e as ApiError).status !== 401) setLoadError((e as Error).message); }), [load]);
+  useEffect(() => { firstLoad(); }, [firstLoad]);
+  useEffect(() => {
+    if (!loadError) return;
+    window.addEventListener("online", firstLoad);
+    return () => window.removeEventListener("online", firstLoad);
+  }, [loadError, firstLoad]);
 
+  if (!user && loadError) {
+    return (
+      <Card className="mx-auto mt-16 max-w-md p-8 text-center">
+        <h1 className="text-lg font-semibold">This page could not load</h1>
+        <p role="alert" className="mt-2 text-sm text-slate-600">{loadError}</p>
+        <Button className="mt-6" onClick={() => { setLoadError(""); firstLoad(); }}>Try again</Button>
+      </Card>
+    );
+  }
   if (!user || blocked) return <Spinner />;
   const nav: (NavItem | NavGroup)[] = admin ? ADMIN_NAV.filter((item) => user.role === "admin" || !item.adminOnly) : STUDENT_NAV;
   const isActive = (href: string) => pathname === href || (href !== "/admin" && pathname.startsWith(href + "/"));
@@ -110,7 +128,11 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
   };
 
   const logout = async () => {
-    await api("/auth/logout", { method: "POST" });
+    try { await api("/auth/logout", { method: "POST" }); } catch (e) {
+      // Only the server can end the session: say so, or someone on a shared computer walks away still signed in.
+      window.alert(`You are still signed in. ${(e as Error).message}`);
+      return;
+    }
     router.replace("/login");
   };
 
