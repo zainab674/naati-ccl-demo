@@ -177,8 +177,10 @@ def charge_once(ev: Evaluation) -> Evaluation:
 
     def inside_distortion(text: str) -> bool:
         t = _norm(text)
-        # Most of the distorted wording, not a few words of a long quote: those can be a separate, added fact.
-        return bool(t) and any(f" {t} " in f" {q} " and 2 * len(t.split()) >= len(q.split()) for q in distorted)
+        # One or two words, or most of the distorted wording, are the same mistake. A longer piece of a long quote can be
+        # a separate, added fact ("and my brother is a doctor").
+        n = len(t.split())
+        return bool(t) and any(f" {t} " in f" {q} " and (n <= 2 or 2 * n >= len(q.split())) for q in distorted)
 
     insertions, seen = [], set()
     for i in ev.insertions:

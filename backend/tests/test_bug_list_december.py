@@ -64,7 +64,8 @@ def test_wording_of_a_distortion_is_not_charged_again():
 
 def test_a_fact_added_inside_a_long_distorted_quote_is_still_charged():
     said = "i am a bit worried about the mole on my arm and my brother is a doctor in sydney"
-    assert len(charge_once(_ev([_mu(1, said=said)], insertions=["my brother is a doctor"])).insertions) == 1
+    ev = charge_once(_ev([_mu(1, said=said)], insertions=["my brother is a doctor", "a bit"]))
+    assert [i.student_text for i in ev.insertions] == ["my brother is a doctor"]  # "a bit" is part of the distortion
 
 
 def test_one_misheard_word_costs_one_mark_across_meaning_units():
