@@ -8,16 +8,20 @@ import { HeaderAuthLinks } from "./HeaderAuthLinks";
 import { Logo } from "./Logo";
 import { BrandName } from "./Theme";
 
-const btn = "inline-flex h-11 items-center justify-center gap-2 rounded px-5 text-sm font-semibold transition-colors";
+const btn = "inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors";
 export const btnPrimary = cx(btn, "bg-brand-600 text-white hover:bg-brand-700");
 export const btnSecondary = cx(btn, "bg-white text-ink ring-1 ring-slate-300 hover:bg-slate-50");
 /** Green sign-up button of the course pages on edubenchmark.com. */
-export const btnSignup = cx(btn, "rounded-md bg-signup text-[15px] text-white shadow-[0_2px_3px_rgb(0_0_0/0.2)] hover:bg-signup-dark");
+export const btnSignup = cx(btn, "bg-signup text-[15px] text-white shadow-[0_2px_3px_rgb(0_0_0/0.2)] hover:bg-signup-dark");
 
 const navLink = "text-[13px] font-semibold uppercase tracking-wide text-ink transition-colors hover:text-brand-600";
 
 /** Content width of the public pages: a narrow centred column, like the main site's. */
 export const container = "mx-auto max-w-4xl";
+/** Wider column of the home page (PublicPage wide). */
+export const wideContainer = "mx-auto max-w-6xl";
+/** Header and footer over wideContainer: they carry their own side padding, so their edges line up with the content. */
+const wideBar = "mx-auto max-w-[75rem]";
 /** Narrower column of the course sales pages (the OET course page is about 640px wide). */
 export const courseColumn = "mx-auto max-w-3xl";
 
@@ -25,10 +29,10 @@ export const courseColumn = "mx-auto max-w-3xl";
 export const CONTACT_URL = process.env.NEXT_PUBLIC_CONTACT_URL || "https://edubenchmark.com/contact-us";
 
 /** White bar with uppercase links, dropdown menus and a red sign-in, like the header on edubenchmark.com. */
-export function PublicHeader() {
+export function PublicHeader({ wide }: { wide?: boolean }) {
   return (
     <header className="sticky top-0 z-30 h-16 border-b border-slate-200 bg-white">
-      <div className={cx(container, "flex h-full items-center justify-between gap-4 px-4 sm:px-6")}>
+      <div className={cx(wide ? wideBar : container, "flex h-full items-center justify-between gap-4 px-4 sm:px-6")}>
         <Link href="/" aria-label="Home"><Logo compact /></Link>
         <nav className="hidden items-center gap-6 md:flex">
           <div className="group relative">
@@ -71,10 +75,10 @@ const footHead = "text-[15px] font-bold text-white";
 const footLink = "block py-1 text-[13px] text-white/85 hover:text-white";
 
 /** Navy footer with link columns, like the main site's. */
-export function PublicFooter({ disclaimer }: { disclaimer?: string }) {
+export function PublicFooter({ disclaimer, wide }: { disclaimer?: string; wide?: boolean }) {
   return (
     <footer className="bg-navy-deep text-white">
-      <div className={cx(container, "grid gap-8 px-4 py-12 sm:grid-cols-3 sm:px-6")}>
+      <div className={cx(wide ? wideBar : container, "grid gap-8 px-4 py-12 sm:grid-cols-3 sm:px-6")}>
         <div>
           <h2 className={footHead}>NAATI CCL Courses</h2>
           <nav className="mt-3">
@@ -99,7 +103,7 @@ export function PublicFooter({ disclaimer }: { disclaimer?: string }) {
           <a href={CONTACT_URL} className={cx(footLink, "mt-2")}>Get in touch</a>
         </div>
       </div>
-      {disclaimer && <p className={cx(container, "px-4 pb-6 text-xs italic leading-relaxed text-white/60 sm:px-6")}>{disclaimer}</p>}
+      {disclaimer && <p className={cx(wide ? wideBar : container, "px-4 pb-6 text-xs italic leading-relaxed text-white/60 sm:px-6")}>{disclaimer}</p>}
       <div className="border-t border-white/10 py-4 text-center text-xs text-white/60">
         © {new Date().getFullYear()} <BrandName />
       </div>
@@ -107,12 +111,12 @@ export function PublicFooter({ disclaimer }: { disclaimer?: string }) {
   );
 }
 
-export function PublicPage({ children, disclaimer }: { children: ReactNode; disclaimer?: string }) {
+export function PublicPage({ children, disclaimer, wide }: { children: ReactNode; disclaimer?: string; wide?: boolean }) {
   return (
     <div className="flex min-h-screen flex-col bg-white">
-      <PublicHeader />
+      <PublicHeader wide={wide} />
       <main className="flex-1">{children}</main>
-      <PublicFooter disclaimer={disclaimer} />
+      <PublicFooter disclaimer={disclaimer} wide={wide} />
       <FloatingButtons />
     </div>
   );
@@ -274,8 +278,8 @@ export function PlanCard({ plan, content, highlight: forced }: { plan?: PublicPl
   );
 }
 
-export function EnrolButton({ planKey, contact, contactEmail, label, light }: { planKey: string; contact: boolean; contactEmail?: string; label?: string; light?: boolean }) {
-  const cls = light ? cx(btn, "bg-white text-forest hover:bg-mint") : btnSignup;
+export function EnrolButton({ planKey, contact, contactEmail, label, light, className }: { planKey: string; contact: boolean; contactEmail?: string; label?: string; light?: boolean; className?: string }) {
+  const cls = className ? className : light ? cx(btn, "bg-white text-forest hover:bg-mint") : btnSignup;
   if (contact) {
     // A plan without a live price can't be bought online, so an "Enrol now" label would mislead here.
     const text = label && /contact/i.test(label) ? label : "Contact us";

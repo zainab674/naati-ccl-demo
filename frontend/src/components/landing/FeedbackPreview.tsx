@@ -1,8 +1,8 @@
 "use client";
 
 import { CircleCheck, CircleX, Timer } from "lucide-react";
-import { animate, motion, useInView, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useRef } from "react";
+import { motion, useInView } from "motion/react";
+import { type CSSProperties, useRef } from "react";
 
 import { cx } from "../cx";
 import { EASE, useReduced } from "./motion";
@@ -11,7 +11,7 @@ import { EASE, useReduced } from "./motion";
  * Example of one segment's feedback, built from the same vocabulary as SegmentResultCard.
  * The content is the worked example from docs/SCORING_BRIEF.md and is labelled "Example" on the page.
  * Deduction values mirror the default scoring config; this is illustration only, not live scoring.
- * When it scrolls into view the marking plays out in order: source, each Meaning Unit, timing, total.
+ * The marking plays out in order: source, each Meaning Unit, timing.
  */
 const ROWS = [
   { ok: true, label: "MU 1", text: "Your appointment", said: "Ang appointment ninyo" },
@@ -21,28 +21,13 @@ const ROWS = [
 
 // Deterministic bar heights for the recording strip (no randomness, so server and client render the same).
 const BARS = [3, 5, 8, 6, 9, 7, 4, 8, 10, 6, 7, 9, 5, 8, 6, 9, 7, 5, 8, 4, 6, 3];
-const TOTAL = 1.5;
-
-const step = (i: number) => ({
-  hidden: { opacity: 0, y: 14, filter: "blur(4px)" },
-  show: { opacity: 1, y: 0, filter: "blur(0px)", transition: { delay: 0.15 + i * 0.18, duration: 0.6, ease: EASE } },
-});
+// The rows rise in one after another with CSS alone, so the card is never blank while scripts load.
+const delay = (i: number) => ({ "--d": `${250 + i * 160}ms` }) as CSSProperties;
 
 export function FeedbackPreview() {
   const ref = useRef<HTMLElement>(null);
   const inView = useInView(ref, { once: true, amount: 0.4 });
   const reduce = useReduced();
-  const total = useMotionValue(reduce ? TOTAL : 0);
-  const totalText = useTransform(total, (v) => `−${v.toFixed(1)}`);
-
-  useEffect(() => {
-    if (!inView) return;
-    if (reduce) { total.set(TOTAL); return; }
-    const c = animate(total, TOTAL, { delay: 1.1, duration: 0.9, ease: EASE });
-    return () => c.stop();
-  }, [inView, reduce, total]);
-
-  const state = reduce || inView ? "show" : "hidden";
 
   return (
     <figure ref={ref} aria-label="Example of segment feedback" className="relative">
@@ -55,14 +40,14 @@ export function FeedbackPreview() {
           <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Example</span>
         </div>
 
-        <motion.div className="space-y-4 px-5 py-5" initial={false} animate={state}>
-          <motion.p variants={step(0)} className="text-[15px] leading-relaxed text-slate-800">
+        <div className="space-y-4 px-5 py-5">
+          <p style={delay(0)} className="rise text-[15px] leading-relaxed text-slate-800">
             &ldquo;Your appointment is on Tuesday at 10:30 in the morning.&rdquo;
-          </motion.p>
+          </p>
 
           <ul className="divide-y divide-slate-200 overflow-hidden rounded-md ring-1 ring-slate-200">
             {ROWS.map((r, i) => (
-              <motion.li key={r.label} variants={step(i + 1)} className={cx("relative flex items-start gap-3 px-4 py-3", !r.ok && "bg-rose-50")}>
+              <li key={r.label} style={delay(i + 1)} className={cx("rise relative flex items-start gap-3 px-4 py-3", !r.ok && "bg-rose-50")}>
                 {!r.ok && !reduce && (
                   <motion.span aria-hidden className="absolute inset-0 ring-2 ring-inset ring-rose-400/70"
                     initial={{ opacity: 0 }} animate={inView ? { opacity: [0, 1, 0] } : undefined}
@@ -80,11 +65,11 @@ export function FeedbackPreview() {
                   {r.fix && <div className="mt-0.5 text-emerald-700">Suggested: <bdi lang="fil">{r.fix}</bdi></div>}
                 </div>
                 <span className={cx("text-sm font-semibold tabular-nums", r.ded ? "text-rose-600" : "text-slate-300")}>{r.ded ?? "0"}</span>
-              </motion.li>
+              </li>
             ))}
           </ul>
 
-          <motion.div variants={step(4)} className="rounded-md bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
+          <div style={delay(4)} className="rise rounded-md bg-slate-50 px-4 py-3 ring-1 ring-slate-200">
             <div className="flex items-center justify-between gap-3 text-sm">
               <span className="flex items-center gap-2 font-medium text-ink"><Timer className="size-4 text-amber-600" />Started after 6.2 s</span>
               <span className="font-semibold tabular-nums text-rose-600">−0.5</span>
@@ -107,12 +92,12 @@ export function FeedbackPreview() {
                   transition={{ delay: 0.9 + i * 0.025, duration: 0.5, ease: EASE }} />
               ))}
             </div>
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
 
         <div className="flex items-center justify-between border-t border-brand-700 bg-brand-600 px-5 py-4">
           <span className="text-sm font-medium text-white/90">Segment deductions</span>
-          <motion.span className="font-display text-xl font-semibold tabular-nums text-white">{totalText}</motion.span>
+          <span className="font-display text-xl font-semibold tabular-nums text-white">−1.5</span>
         </div>
       </div>
     </figure>
