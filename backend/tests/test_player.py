@@ -131,7 +131,7 @@ def test_mock_test_attempt(student_client, db):
     r = student_client.post("/api/attempts", json={"mock_test_id": str(m.id)}).json()
     assert r["kind"] == "mock"
     st = student_client.get(f"/api/attempts/{r['id']}/state").json()
-    assert [len(x["segments"]) for x in st["dialogues"]] == [2, 3] and st["title"] == "Mock 1"
+    assert sorted(len(x["segments"]) for x in st["dialogues"]) == [2, 3] and st["title"] == "Mock 1"
     assert db.scalar(select(MockTestAttempt)).maximum_score == 90
     mocks = student_client.get("/api/mock-tests").json()
     assert mocks[0]["in_progress_id"] == r["id"] and mocks[0]["locked"] is False

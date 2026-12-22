@@ -15,7 +15,7 @@ import { Fragment, type ReactNode, type RefObject, useCallback, useEffect, useRe
 import {
   ExamFrame, ExamHeading, ExamLoading, ExamModal, ExamPill, ExamTextBtn, FinishButton, type FooterCell, hhmmss, InlineBtn, InlineFinish,
   InlineNext, KeyboardHint, MicWave, mmss, NextSegIcon, PlayIcon, PrevSegIcon, Rich, RoundBtn, RowIcon, SourceWave, StartButton, StopIcon,
-  WebcamBox, XC,
+  type WavePart, WebcamBox, XC,
 } from "@/components/exam";
 import { JobTicker } from "@/components/JobTicker";
 import { BrandName } from "@/components/Theme";
@@ -27,6 +27,8 @@ type Seg = {
   segment_attempt_id: string; number: number; direction: string; source_language: string; target_language: string;
   speaker_role: string; attempts: number; record_count: number; answered: boolean; skipped: boolean; has_waveform: boolean;
   duration_seconds: number | null;
+  // The dialogue's introduction, on its first segment only: played and drawn in front of the segment as one recording.
+  intro: { duration_seconds: number; has_waveform: boolean } | null;
 };
 type Dlg = {
   dialogue_attempt_id: string; position: number; title: string; description: string; instructions: string;
@@ -113,7 +115,6 @@ export default function Player() {
   const hlsRef = useRef<Hls | null>(null);
   // Segment 1 of a dialogue with an introduction: the intro plays first, then this segment URL.
   const afterIntro = useRef<string | null>(null);
-  const [intro, setIntro] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<MediaRecorder | null>(null);
   const uploaderRef = useRef<ChunkUploader | null>(null);
@@ -194,6 +195,10 @@ export default function Player() {
   const page = pages[idx];
   const cur = st && page?.kind === "segment" ? st.dialogues[page.d].segments[page.s] : null;
   const curDlg = st && page?.kind === "segment" ? st.dialogues[page.d] : null;
+  // How much of the source timeline the introduction takes (0 when the segment has none).
+  const introSeconds = cur?.intro?.duration_seconds ?? 0;
+  const sourceSeconds = introSeconds + (cur?.duration_seconds ?? 0);
+  const introShare = cur?.duration_seconds ? introSeconds / sourceSeconds : 0;
 
   const goTo = (i: number) => {
     if (!st || i < 0 || i >= pages.length) return;
@@ -444,19 +449,17 @@ export default function Player() {
     samplesRef.current = [];
     setTick((t) => t + 1);
     afterIntro.current = introUrl ? url : null;
-    setIntro(!!introUrl);
     playAudio(introUrl ?? url);
   };
 
   /** Play one protected HLS file (the dialogue introduction or the segment) through the hidden audio element. */
   const playAudio = (url: string) => {
-    setProgress(0);
+    setProgress(afterIntro.current ? 0 : introShare);
     const audio = audioRef.current!;
     hlsRef.current?.destroy();
     const failed = (msg: string) => {
       const segment = afterIntro.current;
       afterIntro.current = null;
-      setIntro(false);
       // The introduction could not play: go on to the segment (this Start already counted as its first play).
       if (segment && segment !== url) { playAudio(segment); return; }
       setError(msg); setPhase("idle");
@@ -489,7 +492,6 @@ export default function Player() {
     if (afterIntro.current) {  // the introduction finished: now the segment itself
       const next = afterIntro.current;
       afterIntro.current = null;
-      setIntro(false);
       playAudio(next);
       return;
     }
@@ -541,7 +543,8 @@ export default function Player() {
     }
   };
 
-  /** Next, Previous and Exit are never disabled. Leaving while the answer is recording saves it first, then moves;
+  /** Next is disabled while the segment plays and while the student answers (client, Round 3); Previous and Exit Test
+   * are not. Leaving while the answer is recording saves it first, then moves;
    * leaving while the segment plays stops it (the Start already counted as an attempt). */
   const leave = (go: () => void) => {
     const ph = phaseRef.current;
@@ -553,7 +556,6 @@ export default function Player() {
     hlsRef.current?.destroy();
     hlsRef.current = null;
     afterIntro.current = null;
-    setIntro(false);
     exampleClip.current?.pause();
     exampleClip.current = null;
     if (recRef.current && recRef.current.state !== "inactive") { recRef.current.onstop = null; recRef.current.stop(); }
@@ -614,8 +616,9 @@ export default function Player() {
   const freeRepeats = st.config.free_repeats_per_dialogue ?? 0;
   const repeatPenalty = st.config.repeat_penalty ?? 0;
   const canRepeat = !!curDlg && (maxRepeats === null || curDlg.repeats_used < maxRepeats);
-  const thisRepeatFree = !!curDlg && (curDlg.repeats_used < freeRepeats || repeatPenalty === 0);
   const marks = `${repeatPenalty} mark${repeatPenalty === 1 ? "" : "s"}`;
+  // Listening, answering or saving the answer. If saving failed the student may move on (or press Retry saving).
+  const nextLocked = phase === "loading" || phase === "playing" || phase === "recording" || (phase === "uploading" && !error);
   const canStart = !!cur && !cur.skipped && phase === "idle" && (cur.attempts === 0 || canRepeat);
   const limit = (st.config.time_limit_minutes ?? 0) * 60;
   const timer = clock === null ? "--:--:--" : hhmmss(limit > 0 ? limit - clock : clock);
@@ -652,11 +655,14 @@ export default function Player() {
     <>
       {/* Hidden, control-less audio element: no seek bar, no download menu. */}
       <audio ref={audioRef} onEnded={onEnded} controls={false} controlsList="nodownload noplaybackrate" className="hidden"
-        onTimeUpdate={(e) => { if (!afterIntro.current) setProgress(e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0); }} />
+        onTimeUpdate={(e) => {
+          const part = e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0;
+          setProgress(afterIntro.current ? part * introShare : introShare + part * (1 - introShare));
+        }} />
       <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan && phase === "idle"} crumb={st.title} section={section} pageNo={idx + 1} pageCount={pages.length}
         timer={timer} title={title} onHelp={() => setHelp(true)} cells={cells}
         onPrev={idx > 0 ? () => leave(() => goTo(idx - 1)) : undefined}
-        onNext={page.kind !== "summary" ? () => leave(next) : undefined}
+        onNext={page.kind !== "summary" ? () => leave(next) : undefined} nextDisabled={nextLocked}
         onExit={() => setExitAsk(true)}
         finish={page.kind === "summary" ? { onClick: () => setEndAsk(true) } : undefined}
         overlay={<>
@@ -697,12 +703,12 @@ export default function Player() {
       </ExamModal>
 
       <ExamModal open={exitAsk} onClose={() => setExitAsk(false)} title={st.kind === "mock" ? "Exit the test?" : "Exit the dialogue?"}
-        actions={<><ExamTextBtn onClick={() => setExitAsk(false)}>Cancel</ExamTextBtn><ExamPill onClick={exitTest}>Exit</ExamPill></>}>
+        actions={<><ExamTextBtn onClick={() => setExitAsk(false)}>Cancel</ExamTextBtn><ExamPill onClick={exitTest}>Exit Test</ExamPill></>}>
         <p>Your answers so far are saved. You can come back and carry on where you left off at any time.</p>
         <p className="mt-2">Your {st.kind === "mock" ? "test" : "dialogue"} is <b>only scored once you complete it</b>: go to the end and click <b>Finish</b>, then <b>OK</b>.</p>
       </ExamModal>
 
-      {/* Worded as in the online test, with our penalty line under it. */}
+      {/* Worded as in the online test, with nothing added (client, Round 3). */}
       <ExamModal open={repeatAsk} onClose={() => setRepeatAsk(false)}
         title={(
           <div className="flex items-center gap-8 border-b border-[var(--x-border)] px-8 py-6">
@@ -713,11 +719,7 @@ export default function Player() {
             <h2 className="text-[17px] font-light">Are you sure you want to repeat the segment? Your previous version will be permanently deleted.</h2>
           </div>
         )}
-        actions={<><ExamTextBtn onClick={() => setRepeatAsk(false)}>Cancel</ExamTextBtn><ExamPill onClick={() => start(true)}>OK</ExamPill></>}>
-        <p style={{ color: XC.muted }}>{thisRepeatFree
-          ? <>This repeat is <b style={{ color: XC.text }}>free</b> (no penalty).</>
-          : <>This repeat <b style={{ color: XC.text }}>costs {marks}</b> from this dialogue&apos;s score.</>}</p>
-      </ExamModal>
+        actions={<><ExamTextBtn onClick={() => setRepeatAsk(false)}>Cancel</ExamTextBtn><ExamPill onClick={() => start(true)}>OK</ExamPill></>} />
 
       <ExamModal open={!!devicePrompt} onClose={() => setDevicePrompt(null)}
         title={devicePrompt === "denied" ? "Microphone blocked" : devicePrompt === "nodevice" ? "No microphone found" : "Microphone and camera"}
@@ -754,7 +756,7 @@ export default function Player() {
             <p>There are a number of segments in the dialogue{st.dialogues.length > 1 ? "s" : ""} which should be rendered from the source language to the target language.</p>
             {maxRepeats !== 0 && <p>If you would like to repeat a segment, click on <b>Finish attempt</b>, and the <b>Start</b> button again.</p>}
             <p><b>{repeatRule}</b></p>
-            <p>You can move between segments at any time with <b>Next</b> and <b>Previous</b>, and leave with <b>Exit</b> and come back later. Your {st.kind === "mock" ? "test" : "dialogue"} is scored only once you complete it with <b>Finish</b>.</p>
+            <p>You can move between segments with <b>Next</b> and <b>Previous</b>; <b>Next</b> is not available while a segment is playing or you are answering. You can leave with <b>Exit Test</b> and come back later. Your {st.kind === "mock" ? "test" : "dialogue"} is scored only once you complete it with <b>Finish</b>.</p>
             <div className="h-3" />
             <p>Please click <b>Next</b> <InlineNext /> to start with the <b>example segment.</b></p>
           </div>
@@ -763,21 +765,21 @@ export default function Player() {
         {page.kind === "info2" && (
           <TwoColumns
             left={(
-              <div className="space-y-1.5 leading-[24px] short:space-y-0.5 short:text-[13px] short:leading-[20px]">
+              <div className="space-y-4 leading-[24px] short:space-y-3 short:text-[13px] short:leading-[20px]">
                 <ExamHeading upper>Example segment</ExamHeading>
-                <div className="h-2 short:h-0" />
+                <div className="h-2 short:h-1" />
                 <p><Rich text={st.config.information_2} /></p>
                 <p>Click on <b>Start</b> below the audio, to hear the segment and test your microphone and camera.</p>
                 <p>You should be able to see yourself, and notice soundwaves when you start speaking after the chime.{!st.config.camera?.required && <> The camera is optional in this practice platform.</>}</p>
                 <p>Click on <b>Finish attempt</b>, to upload.</p>
                 <p>Click the <b>Play</b> button after you have spoken and listen back to the audio to ensure your voice has been recorded.</p>
                 <p>(the Play button is only available on the example segment to test your microphone)</p>
-                <div className="h-2 short:h-0" />
+                <div className="h-2 short:h-1" />
                 {maxRepeats !== 0 && <>
                   <p><b>Repeat</b>:</p>
                   <p>You are able to repeat any segment (<b>{repeatShort}</b>). To do this:</p>
                   <ul className="list-disc pl-5"><li>Click on the <b>Start</b> button again</li></ul>
-                  <div className="h-2 short:h-0" />
+                  <div className="h-2 short:h-1" />
                 </>}
                 <p>Click <b>Next</b> <InlineNext /> to move on</p>
                 {st.step !== "info1" && st.step !== "info2" && <p className="rounded bg-amber-50 p-3 text-[13px] text-amber-800 short:px-2 short:py-1 short:text-[12px] short:leading-[16px]">Welcome back. Check your equipment again, then click Next to continue where you left off.</p>}
@@ -785,7 +787,7 @@ export default function Player() {
             )}
             right={(
               <MediaPanel stream={stream} cameraIssue={cameraIssue} onCameraRetry={stream ? () => refreshDevices(true) : undefined} onCameraOff={turnCameraOff}
-                recording={phase === "recording"} progress={progress} waveformSrc={EXAMPLE_WAVEFORM} volume={volume} onVolume={setVolume}
+                recording={phase === "recording"} progress={progress} waveform={[{ src: EXAMPLE_WAVEFORM, share: 1 }]} volume={volume} onVolume={setVolume}
                 samplesRef={samplesRef} capacity={(st.config.camera?.example_record_seconds ?? 10) * 1000 / SAMPLE_MS} tick={tick}
                 timeLabel={phase === "recording" ? `${mmss(elapsed)} / ${mmss(st.config.camera?.example_record_seconds ?? 10)}` : mmss(st.config.camera?.example_record_seconds ?? 10)}>
                 <span className="mr-2 text-[13px]" style={{ color: XC.muted }}>Attempts: {example.attempts}</span>
@@ -821,9 +823,12 @@ export default function Player() {
             right={(
               <MediaPanel stream={stream} cameraIssue={cameraIssue} onCameraRetry={stream ? () => refreshDevices(true) : undefined} onCameraOff={turnCameraOff}
                 recording={phase === "recording"} progress={phase === "playing" ? progress : phase === "recording" || phase === "uploading" ? 1 : 0}
-                waveformSrc={cur.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform` : null} volume={volume} onVolume={setVolume}
+                waveform={[
+                  ...(introShare > 0 ? [{ src: cur.intro?.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform?part=intro` : null, share: introShare }] : []),
+                  { src: cur.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform` : null, share: 1 - introShare },
+                ]} volume={volume} onVolume={setVolume}
                 samplesRef={samplesRef} capacity={(st.config.response_window_seconds * 1000) / SAMPLE_MS} tick={tick}
-                timeLabel={phase === "recording" ? `${mmss(elapsed)} / ${mmss(st.config.response_window_seconds)}` : mmss(cur.duration_seconds ?? st.config.response_window_seconds)}>
+                timeLabel={phase === "recording" ? `${mmss(elapsed)} / ${mmss(st.config.response_window_seconds)}` : mmss(sourceSeconds || st.config.response_window_seconds)}>
                 <span className="mr-2 text-[13px]" style={{ color: XC.muted }}>Attempts: {cur.attempts}</span>
                 {phase === "loading" && <Loader2 className="size-5 animate-spin text-slate-400" />}
                 {(phase === "playing" || phase === "recording") && <FinishButton onClick={finishAttempt} disabled={phase !== "recording"} />}
@@ -831,10 +836,6 @@ export default function Player() {
               </MediaPanel>
             )}
             notes={<>
-              {intro && phase === "playing" && (
-                <p className="flex items-center justify-center gap-2 text-[13px]" style={{ color: XC.muted }}>
-                  <Loader2 className="size-4 animate-spin" /> Introduction to the dialogue. Segment 1 follows.</p>
-              )}
               {phase === "uploading" && (error
                 ? <div className="text-[13px]"><p className="text-rose-700">{error}</p><div className="mt-2"><ExamPill onClick={retryUpload}>Retry saving</ExamPill></div></div>
                 : <p className="flex items-center justify-center gap-2 text-[13px] text-slate-500"><Loader2 className="size-4 animate-spin" /> Uploading…</p>)}
@@ -871,14 +872,14 @@ function TwoColumns({ left, right, notes }: { left: ReactNode; right: ReactNode;
   );
 }
 
-function MediaPanel({ stream, recording, progress, waveformSrc, volume, onVolume, samplesRef, capacity, tick, timeLabel, cameraIssue, onCameraRetry, onCameraOff, children }: {
-  stream: MediaStream | null; recording: boolean; cameraIssue?: string; onCameraRetry?: () => void; onCameraOff?: () => void; progress: number; waveformSrc: string | null;
+function MediaPanel({ stream, recording, progress, waveform, volume, onVolume, samplesRef, capacity, tick, timeLabel, cameraIssue, onCameraRetry, onCameraOff, children }: {
+  stream: MediaStream | null; recording: boolean; cameraIssue?: string; onCameraRetry?: () => void; onCameraOff?: () => void; progress: number; waveform: WavePart[];
   volume: number; onVolume: (v: number) => void; samplesRef: RefObject<number[]>; capacity: number; tick: number; timeLabel: string; children: ReactNode;
 }) {
   return (
     <div>
       <WebcamBox stream={stream} recording={recording} issue={cameraIssue} onRetry={onCameraRetry} onTurnOff={onCameraOff} />
-      <div className="mt-5 short:mt-1.5"><SourceWave src={waveformSrc} progress={progress} volume={volume} onVolume={onVolume} /></div>
+      <div className="mt-5 short:mt-1.5"><SourceWave parts={waveform} progress={progress} volume={volume} onVolume={onVolume} /></div>
       <div className="mt-1"><MicWave samplesRef={samplesRef} capacity={capacity} recording={recording} tick={tick} /></div>
       <div className="ml-6 mt-2 flex justify-between text-[13px] tabular-nums short:mt-0.5"><span>0:00</span><span>{timeLabel}</span></div>
       <div className="mt-2 flex items-center gap-3 short:mt-1">

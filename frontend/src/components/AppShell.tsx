@@ -190,7 +190,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
       <div className="space-y-0.5 border-t border-white/10 pt-3">
         {needsUpgrade && (
           <Link href="/pricing" data-tour="nav-upgrade" onClick={() => setOpen(false)} title={small ? "Upgrade" : undefined} aria-label={small ? "Upgrade" : undefined}
-            className={cx("mb-2 flex items-center gap-2 rounded-lg bg-brand-600 py-2 text-sm font-semibold text-white hover:bg-brand-700",
+            className={cx("mb-2 flex items-center gap-2 rounded-full bg-brand-600 py-2 text-sm font-semibold text-white hover:bg-brand-700",
               small ? "justify-center" : "justify-center px-3")}>
             <Sparkles className="size-4 shrink-0" />{!small && " Upgrade"}
           </Link>
@@ -230,7 +230,7 @@ export default function AppShell({ children, admin }: { children: ReactNode; adm
             <div className="lg:hidden"><Logo /></div>
             {headerSlot && <div className="hidden min-w-0 flex-1 lg:block">{headerSlot}</div>}
             {needsUpgrade && (
-              <Link href="/pricing" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 lg:hidden">
+              <Link href="/pricing" className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700 lg:hidden">
                 <Sparkles className="size-4" /> Upgrade</Link>
             )}
             {isStaff(user) && (

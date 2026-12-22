@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db, utcnow
 from ..deps import CurrentUser, current_user, ensure_access, has_active_plan, is_locked
-from ..models import (AttemptStatus, ContentStatus, Dialogue, DialogueAttempt, Difficulty, LanguagePair, MockTest, MockTestAttempt,
+from ..models import (AttemptStatus, ContentStatus, Dialogue, DialogueAttempt, Difficulty, MockTest, MockTestAttempt,
                       RecordStatus, ScoringStatus, Topic)
 from ..services import attempts as svc
 from ..services import languages, performance, protection, ratelimit
@@ -128,8 +128,10 @@ def dialogues(topic: str = "", difficulty: Difficulty | Literal[""] = "", langua
 
 @router.get("/mock-tests")
 def mock_tests(language: str = "", cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
-    out = []
+    """Each mock test draws its dialogues at random when it starts, so the list shows how many are left, not which."""
+    out, pools = [], {}
     names = PlanNames(db)
+    need = ccl_config()["mock_test"]["dialogues_per_test"]
     query = select(MockTest).where(MockTest.status == ContentStatus.PUBLISHED).order_by(MockTest.sort_order)
     pair = _pair_filter(db, cu, language)
     if pair:
@@ -140,15 +142,17 @@ def mock_tests(language: str = "", cu: CurrentUser = Depends(current_user), db: 
                               .order_by(MockTestAttempt.started_at.desc())).all()
         in_progress = next((a for a in attempts if a.status == AttemptStatus.IN_PROGRESS), None)
         finished = next((a for a in attempts if a.status == AttemptStatus.COMPLETED), None)  # newest first
-        lote = db.get(LanguagePair, m.language_pair_id).lote
+        lote = m.language_pair.lote
+        if m.language_pair_id not in pools:
+            pools[m.language_pair_id] = svc.mock_pool(db, cu.user, m.language_pair_id)
+        fresh, used = pools[m.language_pair_id]
         best = None
         if gate.is_validated(lote.code):
             best = max((a.total_score for a in attempts if a.total_score is not None), default=None)
         out.append({"id": str(m.id), "title": m.title, "is_free": m.is_free, "plans": names(m.is_free, m.plan_keys),
                     "locked": is_locked(cu.user, m.is_free, m.plan_keys),
                     "language": lote.code, "language_name": lote.name,
-                    "dialogues": [{"title": md.dialogue.title, "topic": md.dialogue.topic.name if md.dialogue.topic else None,
-                                   "difficulty": md.dialogue.difficulty.value} for md in m.dialogues],
+                    "unattempted": len(fresh), "ready": len(fresh) + len(used) >= need,
                     "attempts": len(attempts), "best_score": best,
                     "status": "in_progress" if in_progress else "completed" if finished else "not_started",
                     "last_attempt_id": str(finished.id) if finished else None,
@@ -262,12 +266,10 @@ def play(attempt_id: uuid.UUID, segment_attempt_id: uuid.UUID, cu: CurrentUser =
     ref = svc.resolve(db, attempt_id, cu.user)
     sa = svc.segment_attempt(ref, segment_attempt_id)
     is_repeat = svc.register_play(db, ref, sa)
-    # The dialogue's introduction plays once, before the first segment's audio on its first Start (not on repeats).
+    # The introduction and Segment 1 are one recording to the student, so a repeat of Segment 1 plays both.
     intro_url, intro_seconds = None, 0
     dialogue = sa.segment.dialogue
-    first = min((s.segment.segment_number for s in sa.dialogue_attempt.segment_attempts), default=None)
-    if (not is_repeat and dialogue.intro_media_status == "ready" and dialogue.intro_audio_file
-            and sa.segment.segment_number == first):
+    if svc.plays_intro(sa):
         intro, intro_exp = protection.new_grant(db, sa.id, cu.id, cu.sid, part="intro")
         intro_url = protection.signed_url(str(intro.id), "index.m3u8", intro_exp)
         intro_seconds = math.ceil(dialogue.intro_duration_seconds or 0)
@@ -281,10 +283,12 @@ def play(attempt_id: uuid.UUID, segment_attempt_id: uuid.UUID, cu: CurrentUser =
 
 
 @router.get("/attempts/{attempt_id}/segments/{segment_attempt_id}/waveform")
-def waveform(attempt_id: uuid.UUID, segment_attempt_id: uuid.UUID, cu: CurrentUser = Depends(current_user),
-             db: Session = Depends(get_db)):
+def waveform(attempt_id: uuid.UUID, segment_attempt_id: uuid.UUID, part: Literal["segment", "intro"] = "segment",
+             cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+    """part=intro: the dialogue introduction, drawn in front of the first segment's waveform."""
     sa = svc.segment_attempt(svc.resolve(db, attempt_id, cu.user, allow_admin=True), segment_attempt_id)
-    data = get_storage().get(sa.segment.waveform_image) if sa.segment.waveform_image else None
+    key = sa.segment.dialogue.intro_waveform_image if part == "intro" else sa.segment.waveform_image
+    data = get_storage().get(key) if key else None
     if not data:
         raise HTTPException(404, "No waveform")
     return Response(data, media_type="image/png", headers={"Cache-Control": "private, max-age=600"})

@@ -11,7 +11,9 @@ export type DialogueItem = {
 export type MockItem = {
   id: string; title: string; is_free: boolean; locked: boolean; attempts: number; best_score: number | null; language_name: string;
   plans?: string[];
-  in_progress_id: string | null; dialogues: { title: string; topic: string | null; difficulty: string }[];
+  in_progress_id: string | null;
+  unattempted: number;  // dialogues the student has not tried yet; each sitting draws from these at random
+  ready: boolean;       // enough dialogues in this language for a sitting
   status: "not_started" | "in_progress" | "completed"; last_attempt_id: string | null;
 };
 

@@ -113,20 +113,16 @@ def test_bulk_publish(admin_client, db):
 
 
 def test_mock_tests(admin_client, db):
-    a = make_dialogue(db, key="a")
-    b = make_dialogue(db, key="b", status=ContentStatus.DRAFT)
-    body = {"key": "mock-1", "title": "Mock 1", "dialogue_ids": [str(a.id), str(b.id)], "status": "Published"}
+    make_dialogue(db, key="a")
+    make_dialogue(db, key="b", status=ContentStatus.DRAFT)
+    body = {"key": "mock-1", "title": "Mock 1", "language": "fil", "status": "Published"}
     r = admin_client.post("/api/admin/mock-tests", json=body)
-    assert r.status_code == 400  # b is not published
-    r = admin_client.post("/api/admin/mock-tests", json={**body, "status": "Draft"})
-    assert r.status_code == 201 and [x["title"] for x in r.json()["dialogues"]] == ["A", "B"]
-    mock_id = r.json()["id"]
-    one = {**body, "status": "Draft", "dialogue_ids": [str(a.id)]}
-    assert admin_client.post("/api/admin/mock-tests", json={**one, "key": "mock-2"}).status_code == 400
-    b.status = ContentStatus.PUBLISHED
-    db.commit()
-    r = admin_client.put(f"/api/admin/mock-tests/{mock_id}", json=body)
-    assert r.status_code == 200 and r.json()["status"] == "Published"
+    assert r.status_code == 201, r.text
+    assert r.json()["language"] == "fil" and r.json()["published_dialogues"] == 1  # the draft does not count
+    assert admin_client.post("/api/admin/mock-tests", json=body).status_code == 409
+    assert admin_client.post("/api/admin/mock-tests", json={**body, "key": "mock-2", "language": "xx"}).status_code == 400
+    r = admin_client.put(f"/api/admin/mock-tests/{r.json()['id']}", json={**body, "language": "hi", "status": "Draft"})
+    assert r.status_code == 200 and r.json()["language"] == "hi" and r.json()["published_dialogues"] == 0
 
 
 def test_courses_and_lessons(admin_client, db):
@@ -192,19 +188,12 @@ def test_strict_schema_inlines_refs():
 
 def test_delete_dialogue(admin_client, db):
     from app.models import DialogueAttempt, User
-    from .factories import make_mock
 
     spare_id = make_dialogue(db, key="spare").id
     r = admin_client.delete(f"/api/admin/dialogues/{spare_id}")
     assert r.status_code == 200
     db.expire_all()
     assert db.get(Dialogue, spare_id) is None and db.query(MeaningUnit).count() == 0
-
-    # Used in a mock test: refused
-    in_mock = make_dialogue(db, key="in-mock")
-    make_mock(db, [in_mock])
-    r = admin_client.delete(f"/api/admin/dialogues/{in_mock.id}")
-    assert r.status_code == 409 and "mock test" in r.json()["detail"]
 
     # Attempted by a student: refused, hide it instead
     tried = make_dialogue(db, key="tried")

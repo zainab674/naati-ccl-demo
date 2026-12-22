@@ -17,13 +17,13 @@ def test_full_student_journey(db, stripe_env, answer_audio, monkeypatch):  # noq
     # --- Admin sets up content: CSV import is covered elsewhere; here the admin builds a mock test via the API.
     from .factories import make_dialogue
 
-    a = make_dialogue(db, key="health-gp", segments=2, mus_per_segment=2)
-    b = make_dialogue(db, key="legal-lease", segments=2, mus_per_segment=2, topic="Legal")
+    make_dialogue(db, key="health-gp", segments=2, mus_per_segment=2)
+    make_dialogue(db, key="legal-lease", segments=2, mus_per_segment=2, topic="Legal")
     course = make_course(db, key="exam-prep", lessons=2, free_lessons=0)
     admin = TestClient(app)
     login(admin, "admin@example.com", "admin-pass-123")
     mock = admin.post("/api/admin/mock-tests", json={"key": "mock-1", "title": "Mock Test 1", "status": "Published",
-                                                      "dialogue_ids": [str(a.id), str(b.id)]}).json()
+                                                      "language": "fil"}).json()
 
     # --- Sign up; paid content is locked
     student = TestClient(app)

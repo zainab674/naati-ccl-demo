@@ -1,6 +1,6 @@
 from ..db import Base, utcnow  # noqa: F401
 from .attempts import DialogueAttempt, MockTestAttempt, RepeatEvent, SegmentAttempt  # noqa: F401
-from .content import Dialogue, Language, LanguagePair, MeaningUnit, MockTest, MockTestDialogue, Segment, Topic  # noqa: F401
+from .content import Dialogue, Language, LanguagePair, MeaningUnit, MockTest, Segment, Topic  # noqa: F401
 from .enums import *  # noqa: F401,F403
 from .other import (  # noqa: F401
                     Announcement,

@@ -170,8 +170,9 @@ export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, 
         </div>
         <div className="flex h-[60px] items-center justify-end gap-6 px-4 sm:px-10 short:h-[52px]" style={{ borderTop: `1px solid ${v("border")}` }}>
           {onExit && (
-            <button onClick={onExit} className="mr-auto inline-flex items-center gap-2 text-[13px] font-semibold hover:underline">
-              <LogOut className="size-4" /> Exit</button>
+            <button onClick={onExit} className="mr-auto inline-flex h-10 items-center gap-2 rounded-full border px-5 text-[13px] font-semibold hover:bg-[var(--x-hover)]"
+              style={{ borderColor: v("accent"), color: v("accent") }}>
+              <LogOut className="size-4" /> Exit Test</button>
           )}
           <button onClick={onPrev} disabled={prevDisabled || !onPrev}
             className="inline-flex items-center gap-3 text-[13px] font-semibold disabled:text-[var(--x-off)]">
@@ -394,10 +395,12 @@ export function WebcamBox({ stream, recording, issue, onRetry, onTurnOff }: {
 }
 
 /**
- * Source audio row: speaker icon over a vertical volume slider, then the segment's waveform image with the red end
- * marker and a moving playhead.
+ * Source audio row: speaker icon over a vertical volume slider, then the waveform with the red end marker and a moving
+ * playhead. The waveform is drawn from one or more images side by side (introduction + segment), each as wide as its
+ * share of the total playing time, so it reads as one recording. A part without an image is a flat line.
  */
-export function SourceWave({ src, progress, volume, onVolume }: { src: string | null; progress: number; volume: number; onVolume: (v: number) => void }) {
+export type WavePart = { src: string | null; share: number };
+export function SourceWave({ parts, progress, volume, onVolume }: { parts: WavePart[]; progress: number; volume: number; onVolume: (v: number) => void }) {
   return (
     <div>
       <Volume2 className="mb-1 ml-[5px] size-4" />
@@ -407,9 +410,16 @@ export function SourceWave({ src, progress, volume, onVolume }: { src: string | 
             aria-label="Volume" className="h-full" style={{ writingMode: "vertical-lr", direction: "rtl", accentColor: v("accent") }} />
         </div>
         <div className="relative flex-1 overflow-hidden" style={{ background: v("panel") }}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- protected image from the API, not next/image */}
-          {src && <img src={src} alt="" draggable={false} className="size-full object-fill opacity-40 grayscale" />}
-          {!src && <div className="absolute inset-x-0 top-1/2 h-px" style={{ background: v("wave") }} />}
+          <div className="flex size-full">
+            {parts.map((p, i) => (
+              <div key={p.src ?? i} className="flex h-full items-center" style={{ width: `${p.share * 100}%` }}>
+                {p.src
+                  // eslint-disable-next-line @next/next/no-img-element -- protected image from the API, not next/image
+                  ? <img src={p.src} alt="" draggable={false} className="size-full object-fill opacity-40 grayscale" />
+                  : <div className="h-px w-full" style={{ background: v("wave") }} />}
+              </div>
+            ))}
+          </div>
           <div className="absolute inset-y-0 left-0 w-0.5" style={{ background: v("outline") }} />
           <div className="absolute inset-y-0 right-0 w-px bg-[#f36b7f]" />
           <div className="absolute right-0 top-0 h-4 w-2.5 rounded-b-sm bg-[#f36b7f]" />
@@ -455,7 +465,7 @@ export function MicWave({ samplesRef, capacity, recording, tick }: {
 
 /** Popup in the online test's style: title with a close cross, body, buttons at the bottom right. */
 export function ExamModal({ open, onClose, title, children, actions, size }: {
-  open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; actions?: ReactNode; size?: "lg";
+  open: boolean; onClose: () => void; title: ReactNode; children?: ReactNode; actions?: ReactNode; size?: "lg";
 }) {
   useEffect(() => {
     if (!open) return;
@@ -475,7 +485,7 @@ export function ExamModal({ open, onClose, title, children, actions, size }: {
               <button onClick={onClose} aria-label="Close"><X className="size-4" strokeWidth={3} /></button>
             </div>
           : title}
-        <div className="px-5 py-5 text-[13px] leading-relaxed">{children}</div>
+        {children && <div className="px-5 py-5 text-[13px] leading-relaxed">{children}</div>}
         {actions && <div className="flex items-center justify-end gap-6 px-5 py-3" style={{ borderTop: `1px solid ${v("border")}` }}>{actions}</div>}
       </div>
     </div>

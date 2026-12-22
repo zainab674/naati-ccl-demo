@@ -20,6 +20,7 @@ from .storage import get_storage
 log = logging.getLogger("media_ingest")
 JOB_KIND = "ingest_segment_media"
 INTRO_JOB_KIND = "ingest_dialogue_intro"
+INTRO_WAVEFORM_JOB_KIND = "draw_intro_waveform"
 STORAGE_PREFIX = "storage:"
 CONTENT_TYPES = {".m3u8": "application/vnd.apple.mpegurl", ".ts": "video/mp2t", ".key": "application/octet-stream"}
 
@@ -166,6 +167,9 @@ def clear_intro(dialogue: Dialogue) -> None:
     dialogue.intro_media_status, dialogue.intro_duration_seconds = "", None
     if old:
         get_storage().delete_prefix(old)
+    if dialogue.intro_waveform_image:
+        get_storage().delete(dialogue.intro_waveform_image)
+        dialogue.intro_waveform_image = ""
 
 
 @handler(INTRO_JOB_KIND)
@@ -205,11 +209,48 @@ def ingest_intro(payload: dict) -> None:
                 d.intro_audio_file, d.intro_audio_hash, d.intro_duration_seconds = prefix, audio_hash, duration
                 if old and old != prefix:
                     storage.delete_prefix(old)
+            _save_intro_waveform(d, src, work)
             d.intro_media_status = "ready"
             db.commit()
         finally:
             shutil.rmtree(work, ignore_errors=True)
     _report(payload.get("import_job_id"), ok=True)
+
+
+def _save_intro_waveform(d: Dialogue, src: Path, work: Path) -> None:
+    png = work / "waveform.png"
+    media_pipeline.waveform_png(src, png)
+    key = f"waveforms/intro-{d.id}.png"
+    get_storage().put(key, png.read_bytes(), "image/png")
+    d.intro_waveform_image = key
+
+
+@handler(INTRO_WAVEFORM_JOB_KIND)
+def draw_intro_waveform(payload: dict) -> None:
+    """Introductions packaged before their waveform was shown (queued once by migration b8e2d5f1c947): draw it from the
+    stored HLS package. The introduction stays playable throughout, and if this fails the player shows a flat line."""
+    storage = get_storage()
+    with SessionLocal() as db:
+        d = db.get(Dialogue, uuid.UUID(payload["dialogue_id"]))
+        if not d or d.intro_media_status != "ready" or d.intro_waveform_image:
+            return
+        base = d.intro_audio_file
+        work = get_settings().scratch_dir / f"introwave-{d.id.hex[:12]}-{uuid.uuid4().hex[:6]}"
+        work.mkdir(parents=True, exist_ok=True)
+        try:
+            playlist = (storage.get(f"{base}/index.m3u8") or b"").decode("utf-8")
+            files = [line for line in playlist.splitlines() if line and not line.startswith("#")]
+            if not files:
+                raise RuntimeError(f"No audio package at {base}")
+            for name in ["enc.key", *files]:
+                (work / name).write_bytes(storage.get(f"{base}/{name}") or b"")
+            (work / "index.m3u8").write_text(playlist.replace(media_pipeline.KEY_URI_PLACEHOLDER, "enc.key"), encoding="utf-8")
+            wav = work / "intro.wav"
+            media_pipeline.run_ffmpeg(["-allowed_extensions", "ALL", "-i", str(work / "index.m3u8"), "-ac", "1", str(wav)])
+            _save_intro_waveform(d, wav, work)
+            db.commit()
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 @on_failure(INTRO_JOB_KIND)

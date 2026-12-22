@@ -22,7 +22,8 @@ Use UUID primary keys, `created_at`/`updated_at` on everything, Alembic migratio
    fluency_deduction, total_deductions, total_score, total_repeats, result (Pass/Fail), scoring_status
    (Pending/Processing/Completed/Failed), attempt_number, dialogue_version, overall_feedback, started_at,
    submitted_at, finished_at.
-   (A mock test of 2 dialogues = a MockTestAttempt grouping 2 DialogueAttempts; total out of 90, per-dialogue min.)
+   (A mock test of 2 dialogues = a MockTestAttempt grouping 2 DialogueAttempts; total out of 90, per-dialogue min.
+   A MockTest has a language but no fixed dialogues: each sitting draws 2 at random from those the student has not attempted.)
 9. **SegmentAttempt**: id, dialogue_attempt_id, segment_id, source/target language ids, audio_user, transcript_user,
    stt_words (JSON timestamps), play_count, record_count, the three deductions, total_deduction, ai_feedback,
    scoring_status, scoring_confidence, reviewed_by_admin, submitted_at, skipped (bool).

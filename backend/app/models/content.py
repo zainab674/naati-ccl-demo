@@ -67,6 +67,7 @@ class Dialogue(IdMixin, Base):
     intro_media_status: Mapped[str] = mapped_column(String(20), default="", server_default="")
     intro_media_error: Mapped[str] = mapped_column(Text, default="", server_default="")
     intro_duration_seconds: Mapped[float | None] = mapped_column(nullable=True)
+    intro_waveform_image: Mapped[str] = mapped_column(String(300), default="", server_default="")  # storage key
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
 
     topic = relationship("Topic", lazy="joined")
@@ -130,7 +131,8 @@ class MeaningUnit(IdMixin, Base):
 
 
 class MockTest(IdMixin, Base):
-    """A named mock test: an ordered set of dialogues (2 for a CCL mock)."""
+    """A mock test in one language. It has no dialogues of its own: each sitting draws them at random from the ones
+    the student has not attempted (services/attempts.start_mock; client, Round 3)."""
     __tablename__ = "mock_tests"
     key: Mapped[str] = mapped_column(String(120), unique=True)
     title: Mapped[str] = mapped_column(String(200))
@@ -142,15 +144,4 @@ class MockTest(IdMixin, Base):
     sort_order: Mapped[int] = mapped_column(default=0)
     settings: Mapped[dict] = mapped_column(JSON, default=dict)
 
-    dialogues: Mapped[list["MockTestDialogue"]] = relationship(
-        order_by="MockTestDialogue.position", cascade="all, delete-orphan", lazy="selectin")
-
-
-class MockTestDialogue(IdMixin, Base):
-    __tablename__ = "mock_test_dialogues"
-    __table_args__ = (UniqueConstraint("mock_test_id", "position"),)
-    mock_test_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("mock_tests.id", ondelete="CASCADE"))
-    dialogue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("dialogues.id"))
-    position: Mapped[int] = mapped_column(Integer)
-
-    dialogue = relationship("Dialogue", lazy="joined")
+    language_pair = relationship("LanguagePair", lazy="joined")

@@ -2,7 +2,7 @@
 from sqlalchemy import select
 
 from app.models import (ContentStatus, Course, Dialogue, Language, LanguagePair, Lesson, MeaningUnit, MockTest,
-                        MockTestDialogue, Segment, Topic)
+                        Segment, Topic)
 from app.services.storage import get_storage
 
 FAKE_PLAYLIST = ("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n"
@@ -44,12 +44,10 @@ def make_dialogue(db, key="dlg-1", segments=3, mus_per_segment=2, status=Content
 
 
 def make_mock(db, dialogues, key="mock-1", status=ContentStatus.PUBLISHED, is_free=False):
+    """A published mock test in the dialogues' language. Which dialogues a sitting gets is drawn when it starts."""
     m = MockTest(key=key, title=key.replace("-", " ").title(), language_pair_id=dialogues[0].language_pair_id,
                  status=status, is_free=is_free)
     db.add(m)
-    db.flush()
-    for pos, d in enumerate(dialogues, start=1):
-        db.add(MockTestDialogue(mock_test_id=m.id, dialogue_id=d.id, position=pos))
     db.commit()
     db.refresh(m)
     return m

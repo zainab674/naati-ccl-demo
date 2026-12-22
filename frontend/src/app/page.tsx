@@ -76,7 +76,7 @@ export default async function HomePage() {
               <Link key={q.href} href={q.href}
                 className="group flex items-center justify-between gap-3 rounded bg-black/45 py-2 pl-4 pr-2 ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-black/60">
                 <span className="text-[15px] font-bold uppercase tracking-wide text-white">{q.label}</span>
-                <span className="shrink-0 rounded bg-brand-600 px-3 py-1.5 text-xs font-bold text-white transition-colors group-hover:bg-brand-700">Click Here</span>
+                <span className="shrink-0 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-bold text-white transition-colors group-hover:bg-brand-700">Click Here</span>
               </Link>
             ))}
           </div>
@@ -224,7 +224,7 @@ export default async function HomePage() {
         <h2 className="mx-auto max-w-[24ch] text-balance text-3xl font-bold text-white sm:text-4xl">Try a free practice dialogue today</h2>
         <p className="mt-3 text-lg text-white/90">No payment needed to start.</p>
         <div className="mt-8 flex justify-center">
-          <Link href="/signup" className="inline-flex h-12 items-center gap-2 rounded bg-brand-600 px-8 text-[15px] font-bold text-white transition-colors hover:bg-brand-700">
+          <Link href="/signup" className="inline-flex h-12 items-center gap-2 rounded-full bg-brand-600 px-8 text-[15px] font-bold text-white transition-colors hover:bg-brand-700">
             {cta} <ArrowRight className="size-4" />
           </Link>
         </div>

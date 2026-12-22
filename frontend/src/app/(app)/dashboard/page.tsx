@@ -69,37 +69,41 @@ function QuickActions({ d, onTour }: { d: Dashboard; onTour: () => void }) {
       label: "Start Mock Test", href: "/mock-tests?mode=full" },
   ];
   const days = d.user.days_to_exam;
-  // Laid out like edubenchmark.com/oet/dashboard: centred blue heading, navy cards with a white line icon and a green
-  // label strip, 12px corners. The whole card is the link.
+  // Client, Round 3: the greeting back on top, then a panel with a left-aligned heading and solid brand-colour cards,
+  // each with a white pill button. The whole card is the link; the pill is its label.
   return (
     <section className="mb-8">
-      <div className="text-center">
-        <h1 className="text-2xl font-bold sm:text-[1.75rem]">What would you like to do today?</h1>
-        <p className="mt-1 text-sm text-slate-600">Choose a learning activity to build your interpreting skills and track your progress.
-          {" "}<button onClick={onTour} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"><Compass className="size-3.5" /> Take the tour</button></p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="!text-[#111] text-2xl font-bold sm:text-[1.75rem]">Welcome back, {d.user.first_name}!</h1>
+          <p className="mt-1 text-sm text-slate-600">Here&apos;s a summary of your CCL exam preparation progress and recommendations.</p>
+        </div>
         {days !== null && days >= 0 && (
-          <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-700">
-            <CalendarDays className="size-4" /> {days} days to your test
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-700">
+            <CalendarDays className="size-4" /> {days} day{days === 1 ? "" : "s"} to your test
           </span>
         )}
       </div>
-      <div className="mt-6 grid gap-5 md:grid-cols-3">
-        {cards.map((c) => {
-          const Icon = c.icon;
-          return (
-            <Link key={c.title} href={c.href} data-tour={c.tour} aria-label={`${c.title}: ${c.label}`}
-              className="group flex flex-col overflow-hidden rounded-[12px] bg-oet-navy text-center text-white shadow-[inset_0_-2px_0_rgba(255,255,255,0.08)] transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
-              <div className="flex flex-1 flex-col items-center justify-center px-6 pb-6 pt-8">
-                <Icon className="size-16" strokeWidth={1.25} aria-hidden />
-                <p className="mt-4 max-w-72 text-sm leading-relaxed text-white/85">{c.text}</p>
-              </div>
-              <div className="flex min-h-16 items-center justify-center gap-2 bg-brand-600 px-4 py-3 group-hover:bg-brand-700">
-                <h2 className="text-base font-bold leading-tight lg:text-lg">{c.title}</h2>
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
-              </div>
-            </Link>
-          );
-        })}
+      <div className="mt-5 rounded-[14px] border-2 border-oet-panel-line bg-white p-5 sm:p-6">
+        <h2 className="text-xl font-bold text-[#111] sm:text-2xl">What would you like to do today?</h2>
+        <p className="mt-1 text-sm text-slate-600">Choose a learning activity to build your interpreting skills and track your progress.
+          {" "}<button onClick={onTour} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline"><Compass className="size-3.5" /> Take the tour</button></p>
+        <div className="mt-5 grid gap-5 md:grid-cols-3">
+          {cards.map((c) => {
+            const Icon = c.icon;
+            return (
+              <Link key={c.title} href={c.href} data-tour={c.tour} aria-label={`${c.title}: ${c.label}`}
+                className="group flex flex-col items-start rounded-[12px] bg-brand-600 p-6 text-white transition hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-lg focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-brand-500">
+                <Icon className="size-10" strokeWidth={1.5} aria-hidden />
+                <h3 className="mt-4 text-lg font-bold leading-tight">{c.title}</h3>
+                <p className="mb-5 mt-2 text-sm leading-relaxed text-white/90">{c.text}</p>
+                <span className="mt-auto inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-ink">
+                  {c.label} <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                </span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

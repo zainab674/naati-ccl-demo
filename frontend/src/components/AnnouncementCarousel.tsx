@@ -45,9 +45,9 @@ export default function AnnouncementCarousel({ items }: { items: Announcement[] 
         {a.language_name && <span className="hidden shrink-0 text-xs sm:inline text-brand-800/70">{a.language_name}</span>}
       </div>
       {a.link_url && (external
-        ? <a href={a.link_url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-md bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+        ? <a href={a.link_url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700">
             {a.link_label || "Open"} <ExternalLink className="size-3" /></a>
-        : <Link href={a.link_url} className="inline-flex shrink-0 items-center rounded-md bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700">
+        : <Link href={a.link_url} className="inline-flex shrink-0 items-center rounded-full bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700">
             {a.link_label || "Open"}</Link>)}
       {n > 1 && (
         <>

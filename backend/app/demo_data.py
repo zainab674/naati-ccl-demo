@@ -31,7 +31,7 @@ from . import demo_content as C
 from .demo_voice import speak
 from .db import SessionLocal, utcnow
 from .models import (ContentStatus, Course, CourseChapter, Dialogue, DialogueAttempt, Difficulty, Job, Lesson, MeaningUnit,
-                     MockTest, MockTestAttempt, MockTestDialogue, Resource, ResourceType, Segment, SegmentAttempt,
+                     MockTest, MockTestAttempt, Resource, ResourceType, Segment, SegmentAttempt,
                      Subscription, SubscriptionStatus, Topic, User, UserRole)
 from .security import hash_password
 from .services import attempts as svc
@@ -146,9 +146,6 @@ def load_dialogues(db: Session) -> None:
         m = MockTest(key=spec["key"], title=spec["title"], language_pair_id=ds[0].language_pair_id,
                      status=ContentStatus.PUBLISHED, sort_order=100)
         db.add(m)
-        db.flush()
-        for pos, d in enumerate(ds, start=1):
-            db.add(MockTestDialogue(mock_test_id=m.id, dialogue_id=d.id, position=pos))
         db.commit()
         log.info("mock test %s", spec["key"])
 

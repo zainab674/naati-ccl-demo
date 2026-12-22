@@ -20,12 +20,12 @@ const STATUS: Record<Status, { label: string; className: string }> = {
 
 const MODES = [
   { id: "dialogue" as const, icon: FileText, title: "Practice Dialogue (1 dialogue)", text: "Build skills through focused practice with a single dialogue." },
-  { id: "full" as const, icon: ClipboardCheck, title: "Full Mock Test (2 dialogues)", text: "Practise two dialogues together under simulated test conditions." },
+  { id: "full" as const, icon: ClipboardCheck, title: "Full Mock Test (2 dialogues)", text: "Two dialogues picked at random from the ones you have not tried yet, under simulated test conditions." },
 ];
 
 /** One row of Step 2: a dialogue or a mock test, whichever the mode shows. */
 type Activity = {
-  id: string; title: string; text: string; pills: string[]; difficulty: string; status: Status; locked: boolean; free: boolean; plans: string[];
+  id: string; title: string; text: string; pills: string[]; difficulty: string; status: Status; locked: boolean; unavailable?: boolean; free: boolean; plans: string[];
   inProgressId: string | null; lastAttemptId: string | null; best: string | null; body: { dialogue_id: string } | { mock_test_id: string };
 };
 
@@ -36,10 +36,13 @@ const fromDialogue = (d: DialogueItem): Activity => ({
   body: { dialogue_id: d.id },
 });
 
+const mockText = (m: MockItem) => m.locked ? "Two dialogues in the real test format, scored out of 90."
+  : !m.ready ? "There are not enough dialogues in this language for a mock test yet."
+  : m.unattempted >= 2 ? `Two random dialogues you have not tried yet (${m.unattempted} left).`
+  : "You have tried almost every dialogue, so this test brings back the ones you did longest ago.";
+
 const fromMock = (m: MockItem): Activity => ({
-  id: m.id, title: m.title, text: m.dialogues.map((d) => d.title).join(" and "),
-  pills: [...new Set(m.dialogues.flatMap((d) => (d.topic ? [d.topic, d.difficulty] : [d.difficulty])))],
-  difficulty: [...new Set(m.dialogues.map((d) => d.difficulty))].join(" / "), status: m.status, locked: m.locked, free: m.is_free, plans: m.plans ?? [],
+  id: m.id, title: m.title, text: mockText(m), pills: [m.language_name], difficulty: "", unavailable: !m.ready, status: m.status, locked: m.locked, free: m.is_free, plans: m.plans ?? [],
   inProgressId: m.in_progress_id, lastAttemptId: m.last_attempt_id, best: m.best_score !== null ? `Best ${m.best_score}/90` : null,
   body: { mock_test_id: m.id },
 });
@@ -78,9 +81,7 @@ function MockTest() {
     } catch (e) { setError((e as Error).message); setStarting(""); }
   };
 
-  // A mock test matches when either of its dialogues does.
-  const shownMocks = mocks?.filter((m) => m.dialogues.some((d) => (!topic || d.topic === topic) && (!difficulty || d.difficulty === difficulty)));
-  const rows = mode === "dialogue" ? dialogues?.map(fromDialogue) : shownMocks?.map(fromMock);
+  const rows = mode === "dialogue" ? dialogues?.map(fromDialogue) : mocks?.map(fromMock);
 
   return (
     <>
@@ -107,9 +108,10 @@ function MockTest() {
       </Card>
 
       <Card className="mt-6 p-6">
-        <h2 className="text-lg font-semibold">Step 2: Choose a {mode === "dialogue" ? "Dialogue" : "Mock Test"} to Practise With</h2>
-        <p className="mt-1 text-sm text-slate-500">Browse activities and filter by topic and difficulty.</p>
-        <div className="mt-4 flex flex-wrap gap-3">
+        <h2 className="text-lg font-semibold">Step 2: {mode === "dialogue" ? "Choose a Dialogue to Practise With" : "Start Your Mock Test"}</h2>
+        <p className="mt-1 text-sm text-slate-500">{mode === "dialogue" ? "Browse activities and filter by topic and difficulty."
+          : "You find out which two dialogues you have when the test starts, as in the real exam."}</p>
+        {mode === "dialogue" && <div className="mt-4 flex flex-wrap gap-3">
           <label className="block text-sm font-medium text-slate-700">Topic
             <select className={`${inputClass} !w-56`} value={topic} onChange={(e) => setTopic(e.target.value)}>
               <option value="">All topics</option>
@@ -119,9 +121,9 @@ function MockTest() {
             <select className={`${inputClass} !w-48`} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
               <option value="">All difficulties</option><option>Easy</option><option>Intermediate</option><option>Difficult</option>
             </select></label>
-        </div>
+        </div>}
         {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
-        {!rows ? !error && <Spinner /> : rows.length === 0 ? <p className="mt-5 rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">No activities match these filters.</p> : (
+        {!rows ? !error && <Spinner /> : rows.length === 0 ? <p className="mt-5 rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">{mode === "dialogue" ? "No activities match these filters." : "No mock tests in this language yet."}</p> : (
           <div className="mt-5 space-y-3">
             {rows.map((a) => <ActivityRow key={a.id} a={a} starting={starting === a.id} onStart={() => start(a)} />)}
           </div>
@@ -151,8 +153,8 @@ function ActivityRow({ a, starting, onStart }: { a: Activity; starting: boolean;
           : a.inProgressId ? <LinkButton href={`/attempt/${a.inProgressId}`}><RotateCcw className="size-4" /> Continue</LinkButton>
           : a.status === "completed" && a.lastAttemptId ? <>
             <LinkButton href={`/results/${a.lastAttemptId}`}>Review Performance</LinkButton>
-            <Button variant="ghost" size="sm" loading={starting} onClick={onStart}>Practise again</Button>
-          </> : <Button loading={starting} onClick={onStart}>Start</Button>}
+            <Button variant="ghost" size="sm" loading={starting} onClick={onStart}>{"mock_test_id" in a.body ? "New mock test" : "Practise again"}</Button>
+          </> : <Button loading={starting} disabled={a.unavailable} onClick={onStart}>Start</Button>}
       </div>
     </article>
   );

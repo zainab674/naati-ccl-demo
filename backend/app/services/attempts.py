@@ -4,6 +4,7 @@ A practice attempt is one DialogueAttempt; a mock test is a MockTestAttempt grou
 dialogue. The player addresses both by one id. Segment attempts are created up front (one per active segment) so
 progress, plays and recordings are always saved server-side and a reload resumes in place.
 """
+import random
 import re
 import uuid
 from dataclasses import dataclass
@@ -13,8 +14,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import utcnow
+from ..deps import can_open
 from ..models import (AttemptStatus, ContentStatus, Dialogue, DialogueAttempt, MockTest, MockTestAttempt, RepeatEvent,
-                      ScoringStatus, SegmentAttempt, User)
+                      ScoringStatus, Segment, SegmentAttempt, User)
 from ..settings import ccl_config, scoring_config
 from . import activity
 from .storage import get_storage
@@ -87,22 +89,49 @@ def start_practice(db: Session, user: User, dialogue: Dialogue) -> AttemptRef:
     return AttemptRef("practice", None, [db.get(DialogueAttempt, da.id)])
 
 
+def mock_pool(db: Session, user: User, pair_id: uuid.UUID) -> tuple[list[Dialogue], list[Dialogue]]:
+    """Dialogues a mock test in this language can draw from: published, audio ready, open to the student's plan.
+    Returns (never attempted, already attempted with the longest-ago first)."""
+    active = select(Segment.id).where(Segment.dialogue_id == Dialogue.id, Segment.active)
+    rows = [d for d in db.scalars(select(Dialogue).where(
+        Dialogue.language_pair_id == pair_id, Dialogue.status == ContentStatus.PUBLISHED,
+        active.exists(), ~active.where(Segment.media_status != "ready").exists()))
+        if can_open(user, d.is_free, d.plan_keys)]
+    last = dict(db.execute(select(DialogueAttempt.dialogue_id, func.max(DialogueAttempt.created_at)).where(
+        DialogueAttempt.user_id == user.id).group_by(DialogueAttempt.dialogue_id)).all())
+    return [d for d in rows if d.id not in last], sorted((d for d in rows if d.id in last), key=lambda d: last[d.id])
+
+
+def _draw(db: Session, user: User, mock: MockTest) -> list[Dialogue]:
+    """The dialogues of one sitting: random unattempted ones. Only when too few are left is the gap filled with the
+    ones attempted longest ago, so a student who has done them all can still sit a mock test."""
+    need = ccl_config()["mock_test"]["dialogues_per_test"]
+    fresh, used = mock_pool(db, user, mock.language_pair_id)
+    if len(fresh) + len(used) < need:
+        raise HTTPException(409, "There are not enough dialogues in this language for a mock test yet")
+    picked = random.sample(fresh, min(need, len(fresh)))
+    picked += used[:need - len(picked)]
+    random.shuffle(picked)
+    return picked
+
+
 def start_mock(db: Session, user: User, mock: MockTest) -> AttemptRef:
+    # One start at a time per student: a double click must not draw two tests.
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())
     existing = db.scalar(select(MockTestAttempt).where(
         MockTestAttempt.user_id == user.id, MockTestAttempt.mock_test_id == mock.id,
         MockTestAttempt.status == AttemptStatus.IN_PROGRESS))
     if existing:
         return AttemptRef("mock", existing, list(existing.dialogue_attempts))
-    if any(md.dialogue.status != ContentStatus.PUBLISHED for md in mock.dialogues):
-        raise HTTPException(409, "This mock test is not available")
+    dialogues = _draw(db, user, mock)
     cfg = scoring_config()
     ma = MockTestAttempt(id=uuid.uuid4(), user_id=user.id, mock_test_id=mock.id, started_at=utcnow(),
-                         maximum_score=sum(md.dialogue.maximum_score for md in mock.dialogues),
+                         maximum_score=sum(d.maximum_score for d in dialogues),
                          passing_score=cfg["pass_total"])
     db.add(ma)
     db.flush()
-    for md in mock.dialogues:
-        _new_dialogue_attempt(db, user, md.dialogue, ma, md.position)
+    for position, d in enumerate(dialogues, start=1):
+        _new_dialogue_attempt(db, user, d, ma, position)
     activity.record(db, user, "attempt_started", f"Started mock test: {mock.title}", attempt_id=ma.id)
     db.commit()
     ma = db.get(MockTestAttempt, ma.id)
@@ -139,6 +168,20 @@ def segment_attempt(ref: AttemptRef, segment_attempt_id: uuid.UUID) -> SegmentAt
 def require_in_progress(ref: AttemptRef) -> None:
     if ref.status != AttemptStatus.IN_PROGRESS:
         raise HTTPException(409, "This attempt has been submitted")
+
+
+def plays_intro(sa: SegmentAttempt) -> bool:
+    """The dialogue's introduction belongs to its first segment: one recording to the student, as in the real test."""
+    d = sa.segment.dialogue
+    return (d.intro_media_status == "ready" and bool(d.intro_audio_file)
+            and sa.segment_number == min(s.segment_number for s in sa.dialogue_attempt.segment_attempts))
+
+
+def _intro(sa: SegmentAttempt) -> dict | None:
+    if not plays_intro(sa):
+        return None
+    d = sa.segment.dialogue
+    return {"duration_seconds": d.intro_duration_seconds or 0, "has_waveform": bool(d.intro_waveform_image)}
 
 
 # ------------------------------------------------------------------ state (never includes transcripts or answers)
@@ -182,7 +225,7 @@ def state(ref: AttemptRef) -> dict:
                 "target_language": sa.segment.target_language.name, "speaker_role": sa.segment.speaker_role,
                 "attempts": sa.play_count, "record_count": sa.record_count, "answered": bool(sa.audio_user),
                 "skipped": sa.skipped, "has_waveform": bool(sa.segment.waveform_image),
-                "duration_seconds": sa.segment.duration_seconds,
+                "duration_seconds": sa.segment.duration_seconds, "intro": _intro(sa),
             } for sa in da.segment_attempts],
         } for da in ref.dialogue_attempts],
     }

@@ -138,7 +138,7 @@ export default function LessonPage() {
                       {x.size ? <span className="font-normal text-slate-500">{fileSize(x.size)}</span> : null}
                     </span>
                     {x.kind === "file"
-                      ? <a href={x.url} download={x.file_name ?? undefined} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-600 px-3 font-medium text-white hover:bg-brand-700">
+                      ? <a href={x.url} download={x.file_name ?? undefined} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-600 px-3 font-medium text-white hover:bg-brand-700">
                           <Download className="size-4" /> Download</a>
                       : <a href={x.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white px-3 font-medium text-brand-700 ring-1 ring-slate-300 hover:bg-slate-50">
                           Open link <ExternalLink className="size-3.5" /></a>}
@@ -160,7 +160,7 @@ export default function LessonPage() {
             : <span />}
           {l.next && (l.next.locked
             ? <Link href="/pricing" className="inline-flex h-10 items-center gap-2 rounded-lg bg-white px-4 text-sm font-medium text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50"><Lock className="size-4" /> Next</Link>
-            : <Link href={`/courses/${id}/lessons/${l.next.id}`} className="inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-5 text-sm font-medium text-white hover:bg-brand-700">Next <ArrowRight className="size-4" /></Link>)}
+            : <Link href={`/courses/${id}/lessons/${l.next.id}`} className="inline-flex h-10 items-center gap-2 rounded-full bg-brand-600 px-5 text-sm font-medium text-white hover:bg-brand-700">Next <ArrowRight className="size-4" /></Link>)}
         </div>
       </div>
     </div>

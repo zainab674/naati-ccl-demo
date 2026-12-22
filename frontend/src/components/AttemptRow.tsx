@@ -14,6 +14,8 @@ export default function AttemptRow({ a }: { a: AttemptSummary }) {
     <Link href={attemptHref(a)} className="flex items-center justify-between gap-4 px-5 py-3 hover:bg-slate-50">
       <div className="min-w-0">
         <div className="truncate font-medium">{a.title}</div>
+        {/* Mock tests share one title, so the dialogues that were drawn tell them apart. */}
+        {a.kind === "mock" && a.dialogues.length > 0 && <div className="truncate text-sm text-slate-600">{a.dialogues.join(" and ")}</div>}
         <div className="text-xs text-slate-500">
           {a.kind === "mock" ? "Mock test" : "Practice"} · {a.started_at ? fmtDate(a.started_at) : ""} · {a.answered}/{a.segments} segments answered
         </div>

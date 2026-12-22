@@ -23,7 +23,7 @@ export function Button({
   const sizes = { sm: "h-8 px-3 text-sm", md: "h-10 px-4 text-sm", lg: "h-12 px-6 text-base" };
   return (
     <button
-      className={cx("inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:cursor-not-allowed",
+      className={cx("inline-flex items-center justify-center gap-2 rounded-full font-medium transition-colors disabled:cursor-not-allowed",
         variants[variant], sizes[size], className)}
       disabled={loading || props.disabled}
       {...props}
@@ -37,7 +37,7 @@ export function Button({
 export function LinkButton({ href, variant = "primary", className, children }:
   { href: string; variant?: Variant; className?: string; children: ReactNode }) {
   return (
-    <Link href={href} className={cx("inline-flex h-10 items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors",
+    <Link href={href} className={cx("inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-sm font-medium transition-colors",
       variants[variant], className)}>
       {children}
     </Link>
