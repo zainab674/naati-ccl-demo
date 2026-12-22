@@ -52,6 +52,66 @@ def test_edit_segment_and_meaning_units(admin_client, db):
     assert admin_client.put(f"/api/admin/segments/{seg.id}/meaning-units", json=dup).status_code == 400
 
 
+def test_save_all_meaning_units_of_a_dialogue(admin_client, db):
+    d = make_dialogue(db, segments=2, status=ContentStatus.DRAFT)
+    for s in d.segments:
+        s.mu_status = "ai_draft"
+    db.commit()
+    url = f"/api/admin/dialogues/{d.id}"
+    detail = admin_client.get(url).json()
+    segs = [{"segment_id": s["id"], "meaning_units": s["meaning_units"]} for s in detail["segments"]]
+    segs[0]["meaning_units"][0]["meaning"] = "Edited"
+
+    # One bad segment: nothing is saved, and the message names it
+    bad = [segs[0], {**segs[1], "meaning_units": []}]
+    r = admin_client.put(f"{url}/meaning-units", json={"version": detail["version"], "segments": bad})
+    assert r.status_code == 400 and r.json()["detail"].startswith("Segment 2:")
+    after = admin_client.get(url).json()
+    assert after["mu_to_review"] == 2 and after["segments"][0]["meaning_units"][0]["meaning"] == "Meaning 1.1"
+
+    r = admin_client.put(f"{url}/meaning-units", json={"version": detail["version"], "segments": segs})
+    assert r.status_code == 200, r.text
+    assert r.json()["mu_to_review"] == 0 and r.json()["version"] == detail["version"] + 1
+    assert r.json()["segments"][0]["meaning_units"][0]["meaning"] == "Edited"
+    # A second editor still on the old version cannot overwrite it
+    r = admin_client.put(f"{url}/meaning-units", json={"version": detail["version"], "segments": segs})
+    assert r.status_code == 409
+
+    other = make_dialogue(db, key="other", segments=1)
+    r = admin_client.put(f"/api/admin/dialogues/{other.id}/meaning-units", json={"version": 1, "segments": segs})
+    assert r.status_code == 400
+    d.segments[0].mu_status = "ai_pending"
+    db.commit()
+    r = admin_client.put(f"{url}/meaning-units", json={"version": detail["version"] + 1, "segments": segs})
+    assert r.status_code == 409 and "still splitting" in r.json()["detail"]
+
+
+def test_bulk_publish(admin_client, db):
+    good, no_audio, failed, empty, hidden, unselected = (
+        make_dialogue(db, key=k, segments=2, status=ContentStatus.DRAFT)
+        for k in ("good", "no-audio", "failed", "empty", "hidden", "unselected"))
+    for d in (good, no_audio, failed, empty, hidden, unselected):
+        for s in d.segments:
+            s.mu_status = "ai_draft"
+    no_audio.segments[1].media_status = "failed"
+    failed.segments[0].mu_status = "ai_failed"
+    for m in empty.segments[0].meaning_units:
+        m.active = False
+    hidden.status = ContentStatus.ARCHIVED
+    db.commit()
+    ids = [str(d.id) for d in (good, no_audio, failed, empty, hidden)]
+    r = admin_client.post("/api/admin/dialogues/bulk-publish", json={"ids": ids})
+    assert r.status_code == 200, r.text
+    assert r.json()["published"] == 1 and r.json()["segments_approved"] == 2
+    assert {s["key"] for s in r.json()["skipped"]} == {"no-audio", "failed", "empty", "hidden"}
+    db.expire_all()
+    assert good.status == ContentStatus.PUBLISHED and all(s.mu_status == "reviewed" for s in good.segments)
+    # Skipped and unselected dialogues are untouched: their drafts still need approval
+    assert hidden.status == ContentStatus.ARCHIVED
+    for d in (no_audio, empty, unselected):
+        assert d.status == ContentStatus.DRAFT and all(s.mu_status == "ai_draft" for s in d.segments)
+
+
 def test_mock_tests(admin_client, db):
     a = make_dialogue(db, key="a")
     b = make_dialogue(db, key="b", status=ContentStatus.DRAFT)

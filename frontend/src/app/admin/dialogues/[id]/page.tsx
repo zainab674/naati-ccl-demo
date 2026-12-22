@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import AdminAudio from "@/components/AdminAudio";
 import { AccessPicker } from "@/components/AccessPicker";
+import MeaningUnitSheet from "@/components/MeaningUnitSheet";
 import { Badge, Button, Card, cx, ErrorNote, Field, inputClass, PageHeader, Spinner, SuccessNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { statusTone } from "@/lib/admin";
@@ -31,6 +32,7 @@ export default function DialogueEditor() {
   const [form, setForm] = useState<Partial<Detail>>({});
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [busy, setBusy] = useState("");
+  const [view, setView] = useState<"sheet" | "segments">("sheet");
 
   const apply = useCallback((x: Detail) => {
     setD(x);
@@ -79,8 +81,8 @@ export default function DialogueEditor() {
       {d.mu_to_review > 0 && (
         <div className="mb-4 rounded-lg bg-sky-50 px-4 py-3 text-sm text-sky-900 ring-1 ring-sky-200">
           The AI split {d.mu_to_review === 1 ? "one segment" : `${d.mu_to_review} segments`} into meaning units from the script.
-          Open each segment marked <b>Review</b>, check its meaning units against the audio and the model answer, fix anything,
-          then press <b>Approve meaning units</b>. The dialogue can be published once every segment is approved.
+          Check them below against the audio and the model answer, fix anything, then press <b>Save and approve all</b>.
+          The dialogue can be published once every segment is approved.
         </div>
       )}
       {d.publish_problems.length > 0 && (
@@ -126,8 +128,20 @@ export default function DialogueEditor() {
         </div>
       </Card>
 
-      <h2 className="mb-3 text-lg font-semibold">Segments</h2>
-      <div className="space-y-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">{view === "sheet" ? "Meaning units" : "Segments"}</h2>
+        <div className="flex gap-2" role="group" aria-label="View">
+          <Button size="sm" variant={view === "sheet" ? "primary" : "secondary"} aria-pressed={view === "sheet"} onClick={() => setView("sheet")}>All on one page</Button>
+          <Button size="sm" variant={view === "segments" ? "primary" : "secondary"} aria-pressed={view === "segments"} onClick={() => setView("segments")}>One segment at a time</Button>
+        </div>
+      </div>
+      {/* Both stay mounted so switching views keeps unsaved edits. */}
+      <div className={view === "sheet" ? "" : "hidden"}>
+        <MeaningUnitSheet dialogue={d} onError={(e) => setMsg(e ? { err: e } : {})}
+          onSaved={(x) => { setD(x); setMsg({ ok: "Meaning units saved and approved." }); }} />
+        {msg.err && <div className="mt-3"><ErrorNote>{msg.err}</ErrorNote></div>}
+      </div>
+      <div className={cx("space-y-3", view !== "segments" && "hidden")}>
         {d.segments.map((s) => <SegmentEditor key={s.id} seg={s} onSaved={setD} onError={(e) => setMsg({ err: e })} />)}
       </div>
     </>

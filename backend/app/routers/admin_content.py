@@ -1,4 +1,5 @@
 """Admin content management: dialogues (segments, meaning units) and mock tests. Courses: admin_courses.py."""
+import logging
 import re
 import uuid
 from typing import Literal
@@ -10,16 +11,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
-from ..deps import require_admin
+from ..deps import CurrentUser, require_admin
 from ..jobs import enqueue
 from ..models import (ContentStatus, Dialogue, DialogueAttempt, Difficulty, LanguagePair, MeaningUnit, MockTest,
-                      MockTestAttempt, MockTestDialogue, Segment, Topic)
+                      MockTestAttempt, Segment, Topic)
 from ..services import languages, media_ingest
 from ..services.imports.common import valid_url
 from ..services.plan_access import set_plan_keys
 from ..services.storage import delete_after_commit, get_storage
 from ..settings import ccl_config, scoring_config
 
+log = logging.getLogger("admin_content")
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
 
@@ -39,7 +41,8 @@ def topics(db: Session = Depends(get_db)):
 
 # ------------------------------------------------------------------ dialogues
 
-def publish_problems(d: Dialogue) -> list[str]:
+def publish_problems(d: Dialogue, approving: bool = False) -> list[str]:
+    """approving: the AI drafts are about to be approved, so a draft is only a problem when it is empty."""
     problems = []
     active = [s for s in d.segments if s.active]
     if not active:
@@ -49,7 +52,7 @@ def publish_problems(d: Dialogue) -> list[str]:
             problems.append(f"Segment {s.segment_number}: audio is {s.media_status}.")
         if s.mu_status == "ai_pending":
             problems.append(f"Segment {s.segment_number}: the AI is still splitting the meaning units.")
-        elif s.mu_status == "ai_draft":
+        elif s.mu_status == "ai_draft" and not approving:
             problems.append(f"Segment {s.segment_number}: meaning units need a teacher's review.")
         elif s.mu_status == "ai_failed":
             problems.append(f"Segment {s.segment_number}: the AI could not split the meaning units; retry or add them.")
@@ -157,23 +160,19 @@ def update_dialogue(dialogue_id: uuid.UUID, body: DialogueIn, db: Session = Depe
 
 @router.delete("/dialogues/{dialogue_id}")
 def delete_dialogue(dialogue_id: uuid.UUID, db: Session = Depends(get_db)):
-    """Deletes a dialogue with its segments, meaning units and audio. Refused once students have attempted it or a
-    mock test uses it: their results point at it, so it can only be hidden (Archived)."""
+    """Deletes a dialogue with its segments, meaning units and audio. Refused once students have attempted
+    it: their results point at it, so it can only be hidden (Archived)."""
     d = _get(db, Dialogue, dialogue_id)
     attempts = db.scalar(select(func.count()).select_from(DialogueAttempt).where(DialogueAttempt.dialogue_id == d.id))
     if attempts:
         raise HTTPException(409, f"Students have {attempts} attempt{'s' if attempts != 1 else ''} on this dialogue, "
                                  "so it can't be deleted. Hide it instead.")
-    tests = db.scalars(select(MockTest.title).join(MockTestDialogue).where(MockTestDialogue.dialogue_id == d.id)).all()
-    if tests:
-        raise HTTPException(409, "This dialogue is used in the mock test " + ", ".join(f'"{t}"' for t in tests)
-                                 + ". Remove it from the mock test first.")
     for prefix in [d.intro_audio_file] + [s.audio_file for s in d.segments]:
         if prefix:
             delete_after_commit(d, prefix, prefix=True)
-    for s in d.segments:
-        if s.waveform_image:
-            delete_after_commit(d, s.waveform_image)
+    for key in [d.intro_waveform_image] + [s.waveform_image for s in d.segments]:
+        if key:
+            delete_after_commit(d, key)
     db.delete(d)
     db.commit()
     return {"ok": True}
@@ -212,10 +211,9 @@ class MeaningUnitIn(BaseModel):
     active: bool = True
 
 
-@router.put("/segments/{segment_id}/meaning-units")
-def replace_meaning_units(segment_id: uuid.UUID, body: list[MeaningUnitIn], db: Session = Depends(get_db)):
-    """Save the whole MU list of a segment. MUs left out are deactivated, not deleted (attempts reference them)."""
-    s = _get(db, Segment, segment_id)
+def _save_meaning_units(db: Session, s: Segment, body: list[MeaningUnitIn]) -> None:
+    """Replace the segment's MU list and mark it reviewed. MUs left out are deactivated, not deleted (attempts
+    reference them)."""
     if not any(m.active for m in body):
         raise HTTPException(400, "A segment needs at least one meaning unit")
     numbers = [m.meaning_unit_number for m in body]
@@ -250,9 +248,81 @@ def replace_meaning_units(segment_id: uuid.UUID, body: list[MeaningUnitIn], db: 
             mu.active = False
             if original.get(mu.id) not in used:
                 mu.meaning_unit_number = original[mu.id]
+
+
+@router.put("/segments/{segment_id}/meaning-units")
+def replace_meaning_units(segment_id: uuid.UUID, body: list[MeaningUnitIn], db: Session = Depends(get_db)):
+    """Save (and so approve) the whole MU list of one segment."""
+    s = _get(db, Segment, segment_id)
+    _save_meaning_units(db, s, body)
     s.dialogue.version += 1
     db.commit()
     return get_dialogue(s.dialogue_id, db)
+
+
+class SegmentUnitsIn(BaseModel):
+    segment_id: uuid.UUID
+    meaning_units: list[MeaningUnitIn]
+
+
+class DialogueUnitsIn(BaseModel):
+    version: int  # the version the editor was showing: a save never overwrites someone else's newer changes
+    segments: list[SegmentUnitsIn] = Field(min_length=1)
+
+
+@router.put("/dialogues/{dialogue_id}/meaning-units")
+def save_dialogue_meaning_units(dialogue_id: uuid.UUID, body: DialogueUnitsIn, db: Session = Depends(get_db)):
+    """Save and approve the meaning units of several segments together: all of them or, on any problem, none."""
+    d = db.get(Dialogue, dialogue_id, with_for_update={"of": Dialogue})
+    if not d:
+        raise HTTPException(404, "Dialogue not found")
+    if d.version != body.version:
+        raise HTTPException(409, "This dialogue changed since you opened it. Reload the page, then make your changes again.")
+    segments = {s.id: s for s in d.segments}
+    for item in body.segments:
+        s = segments.get(item.segment_id)
+        if not s:
+            raise HTTPException(400, "A segment does not belong to this dialogue")
+        if s.mu_status == "ai_pending":
+            raise HTTPException(409, f"Segment {s.segment_number}: the AI is still splitting the meaning units.")
+        try:
+            _save_meaning_units(db, s, item.meaning_units)
+        except HTTPException as e:
+            db.rollback()
+            raise HTTPException(e.status_code, f"Segment {s.segment_number}: {e.detail}") from e
+    d.version += 1
+    db.commit()
+    return get_dialogue(d.id, db)
+
+
+class BulkPublishIn(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=2000)
+
+
+@router.post("/dialogues/bulk-publish")
+def bulk_publish(body: BulkPublishIn, db: Session = Depends(get_db), admin: CurrentUser = Depends(require_admin)):
+    """Approve the AI-drafted meaning units of many draft dialogues and publish them. A dialogue with any other
+    problem (audio not ready, failed AI split...) is left exactly as it was and reported back."""
+    dialogues = db.scalars(select(Dialogue).where(Dialogue.id.in_(body.ids))
+                           .options(selectinload(Dialogue.segments).selectinload(Segment.meaning_units))
+                           .order_by(Dialogue.sort_order, Dialogue.title)).all()
+    published, approved, skipped = [], 0, []
+    for d in dialogues:
+        problems = ([f"It is {d.status.value}, not Draft."] if d.status != ContentStatus.DRAFT
+                    else publish_problems(d, approving=True))
+        if problems:
+            skipped.append({"id": str(d.id), "key": d.key, "title": d.title, "problems": problems})
+            continue
+        drafts = [s for s in d.segments if s.active and s.mu_status == "ai_draft"]
+        for s in drafts:
+            s.mu_status, s.mu_error = "reviewed", ""
+        approved += len(drafts)
+        d.status = ContentStatus.PUBLISHED
+        published.append(d.key)
+    db.commit()
+    log.info("bulk publish by %s: %d published, %d segments approved without individual review, %d skipped: %s",
+             admin.user.id, len(published), approved, len(skipped), ", ".join(published))
+    return {"published": len(published), "segments_approved": approved, "skipped": skipped}
 
 
 @router.post("/segments/{segment_id}/reprocess-media")
@@ -289,23 +359,28 @@ def _lang(pair: LanguagePair | None) -> dict:
     return {"language": pair.lote.code if pair else None, "language_name": pair.lote.name if pair else None}
 
 
-def mock_dict(m: MockTest) -> dict:
-    pair = m.dialogues[0].dialogue.language_pair if m.dialogues else None
+def _drawable(db: Session) -> dict:
+    """language_pair_id -> how many published dialogues its mock tests can draw from."""
+    return dict(db.execute(select(Dialogue.language_pair_id, func.count()).where(
+        Dialogue.status == ContentStatus.PUBLISHED).group_by(Dialogue.language_pair_id)).all())
+
+
+def mock_dict(m: MockTest, drawable: dict) -> dict:
     return {"id": str(m.id), "key": m.key, "title": m.title, "status": m.status.value, "is_free": m.is_free,
-            "plan_keys": m.plan_keys or [], "sort_order": m.sort_order, **_lang(pair),
-            "dialogues": [{"id": str(md.dialogue_id), "title": md.dialogue.title, "status": md.dialogue.status.value}
-                          for md in m.dialogues]}
+            "plan_keys": m.plan_keys or [], "sort_order": m.sort_order, **_lang(m.language_pair),
+            "published_dialogues": drawable.get(m.language_pair_id, 0)}
 
 
 @router.get("/mock-tests")
 def list_mock_tests(db: Session = Depends(get_db)):
-    return [mock_dict(m) for m in db.scalars(select(MockTest).order_by(MockTest.sort_order, MockTest.title))]
+    drawable = _drawable(db)
+    return [mock_dict(m, drawable) for m in db.scalars(select(MockTest).order_by(MockTest.sort_order, MockTest.title))]
 
 
 class MockTestIn(BaseModel):
     key: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{1,118}$")
     title: str = Field(min_length=1, max_length=200)
-    dialogue_ids: list[uuid.UUID]
+    language: str  # LOTE code; the dialogues are drawn at random per sitting from this language
     is_free: bool = False
     plan_keys: list[str] = Field(default_factory=list)  # plans that unlock it when not free; [] = any paid plan
     sort_order: int = 0
@@ -313,21 +388,9 @@ class MockTestIn(BaseModel):
 
 
 def _apply_mock(db: Session, m: MockTest, body: MockTestIn) -> None:
-    need = ccl_config()["mock_test"]["dialogues_per_test"]
-    if len(body.dialogue_ids) != need or len(set(body.dialogue_ids)) != need:
-        raise HTTPException(400, f"A mock test needs exactly {need} different dialogues")
-    dialogues = [_get(db, Dialogue, i) for i in body.dialogue_ids]
-    if len({d.language_pair_id for d in dialogues}) != 1:
-        raise HTTPException(400, "Both dialogues must use the same language pair")
-    if body.status == ContentStatus.PUBLISHED and any(d.status != ContentStatus.PUBLISHED for d in dialogues):
-        raise HTTPException(400, "Publish both dialogues before publishing the mock test")
+    m.language_pair = _pair(db, body.language)
     m.key, m.title, m.is_free, m.sort_order, m.status = body.key, body.title, body.is_free, body.sort_order, body.status
     set_plan_keys(db, m, body.plan_keys)
-    m.language_pair_id = dialogues[0].language_pair_id
-    m.dialogues.clear()
-    db.flush()
-    for pos, d in enumerate(dialogues, start=1):
-        m.dialogues.append(MockTestDialogue(dialogue_id=d.id, position=pos))
 
 
 @router.post("/mock-tests", status_code=201)
@@ -335,10 +398,10 @@ def create_mock_test(body: MockTestIn, db: Session = Depends(get_db)):
     if db.scalar(select(MockTest).where(MockTest.key == body.key)):
         raise HTTPException(409, "A mock test with this key already exists")
     m = MockTest()
-    db.add(m)
     _apply_mock(db, m, body)
+    db.add(m)
     db.commit()
-    return mock_dict(m)
+    return mock_dict(m, _drawable(db))
 
 
 @router.put("/mock-tests/{mock_id}")
@@ -349,12 +412,12 @@ def update_mock_test(mock_id: uuid.UUID, body: MockTestIn, db: Session = Depends
         raise HTTPException(409, "A mock test with this key already exists")
     _apply_mock(db, m, body)
     db.commit()
-    return mock_dict(m)
+    return mock_dict(m, _drawable(db))
 
 
 @router.delete("/mock-tests/{mock_id}", status_code=204)
 def delete_mock_test(mock_id: uuid.UUID, db: Session = Depends(get_db)):
-    """Deletes a mock test (its dialogues are kept). Refused once students have sat it: their results point at it,
+    """Deletes a mock test. Refused once students have sat it: their results point at it,
     so it can only be hidden (Archived)."""
     m = _get(db, MockTest, mock_id)
     sittings = db.scalar(select(func.count()).select_from(MockTestAttempt).where(MockTestAttempt.mock_test_id == m.id))
