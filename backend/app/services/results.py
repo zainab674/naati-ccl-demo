@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from ..models import AIScoringRun, AttemptStatus, DialogueAttempt, MockTestAttempt, ScoringStatus, SegmentAttempt
 from ..settings import ccl_config, scoring_config
 from .attempts import AttemptRef
-from .criteria_summary import criteria_summary
+from .criteria_summary import criteria_summary, shown_deduction
 from .performance import markers
 from .scoring.engine import penalised_repeats
 
@@ -68,6 +68,15 @@ def segment_result(sa: SegmentAttempt, admin: bool = False) -> dict:
     return out
 
 
+def _deductions(da: DialogueAttempt, admin: bool) -> dict:
+    fields = {"accuracy": "accuracy_completeness_deduction", "language": "language_quality_deduction",
+              "fluency": "fluency_deduction"}
+    out = {k: getattr(da, f) if admin else shown_deduction(da, f) for k, f in fields.items()}
+    held = not admin and any(sa.scoring_status == ScoringStatus.FAILED for sa in da.segment_attempts)
+    return {**out, "repeats": da.repeat_deduction,
+            "total": round(sum(out.values()) + da.repeat_deduction, 2) if held else da.total_deductions}
+
+
 def dialogue_result(da: DialogueAttempt, admin: bool = False) -> dict:
     return {
         "dialogue_attempt_id": str(da.id), "title": da.dialogue.title, "position": da.position,
@@ -76,8 +85,7 @@ def dialogue_result(da: DialogueAttempt, admin: bool = False) -> dict:
         "result": da.result.value if da.result else None, "scoring_status": da.scoring_status.value,
         "total_repeats": da.total_repeats, "attempt_number": da.attempt_number, "dialogue_version": da.dialogue_version,
         "penalised_repeats": penalised_repeats(da.total_repeats, scoring_config()),
-        "deductions": {"accuracy": da.accuracy_completeness_deduction, "language": da.language_quality_deduction,
-                       "fluency": da.fluency_deduction, "repeats": da.repeat_deduction, "total": da.total_deductions},
+        "deductions": _deductions(da, admin),
         "summary": criteria_summary([da]),
         "repeats": [{"segment": sa.segment_number, "attempts": sa.play_count}
                     for sa in da.segment_attempts if sa.play_count > 1],
@@ -127,11 +135,8 @@ def attempt_results(db: Session, ref: AttemptRef, admin: bool = False) -> dict:
         "thresholds": {"pass": cfg["pass_total"] if ref.mock else das[0].passing_score,
                        "safe": round(markers()["safe"] * len(das), 2)},
         "demo_scoring": "mock" in providers or "mock" in eval_providers,
-        "deductions": {"accuracy": round(sum(d.accuracy_completeness_deduction for d in das), 2),
-                       "language": round(sum(d.language_quality_deduction for d in das), 2),
-                       "fluency": round(sum(d.fluency_deduction for d in das), 2),
-                       "repeats": round(sum(d.repeat_deduction for d in das), 2),
-                       "total": round(sum(d.total_deductions for d in das), 2)},
+        "deductions": {k: round(sum(_deductions(d, admin)[k] for d in das), 2)
+                       for k in ("accuracy", "language", "fluency", "repeats", "total")},
         "summary": criteria_summary(das),
         "dialogues": [dialogue_result(d, admin) for d in das],
         "history": [{"id": str(h.id), "total_score": h.total_score,

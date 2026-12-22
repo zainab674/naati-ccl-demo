@@ -37,7 +37,7 @@ export default function AdminResources() {
   useEffect(() => {
     load();
     fetchLanguages().then(setLanguages).catch(() => {});
-    api<{ id: string; name: string }[]>("/topics").then(setTopics).catch(() => {});
+    api<{ id: string; name: string }[]>("/admin/topics").then(setTopics).catch(() => {});
   }, []);
 
   const open = (r?: AdminResource) => {

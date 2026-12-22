@@ -62,6 +62,11 @@ def test_wording_of_a_distortion_is_not_charged_again():
     assert [e.student_text for e in ev.language_quality] == ["he go"]
 
 
+def test_a_fact_added_inside_a_long_distorted_quote_is_still_charged():
+    said = "i am a bit worried about the mole on my arm and my brother is a doctor in sydney"
+    assert len(charge_once(_ev([_mu(1, said=said)], insertions=["my brother is a doctor"])).insertions) == 1
+
+
 def test_one_misheard_word_costs_one_mark_across_meaning_units():
     ev = charge_once(_ev([_mu(1, said="Skills"), _mu(2, said="Skills", same_mistake_as=1),
                           _mu(3, said="Skills", same_mistake_as=1), _mu(4, said="", same_mistake_as=9),
@@ -131,6 +136,18 @@ def test_wrong_script_holds_the_score_for_a_teacher(student_client, db, answer_a
     assert HINDI not in str(res) and res["dialogues"][0]["segments"][0]["accuracy"] == []
     queue = _admin().get("/api/admin/review-queue").json()
     assert "devanagari" in str(queue)
+    assert res["deductions"]["total"] == 0 and res["dialogues"][0]["deductions"]["accuracy"] == 0  # not in the totals either
+
+    # The teacher corrects it first, then marks it reviewed: only then is the score published.
+    admin = _admin()
+    sid = res["dialogues"][0]["segments"][0]["segment_attempt_id"]
+    r = admin.post(f"/api/admin/segment-attempts/{sid}/items", json={
+        "criterion": "language", "type": "Grammar", "student_text": "x", "suggested_version": "y", "explanation": "Wrong tense."})
+    assert r.status_code < 300 and r.json()["reviewed"] is False and len(admin.get("/api/admin/review-queue").json()) == 1
+    assert student_client.get(f"/api/attempts/{aid}/results").json()["total_score"] is None
+    assert admin.post(f"/api/admin/segment-attempts/{sid}/reviewed", json={"notes": "ok"}).json()["reviewed"] is True
+    assert admin.get("/api/admin/review-queue").json() == []
+    assert student_client.get(f"/api/attempts/{aid}/results").json()["total_score"] is not None
 
 
 def test_backup_provider_is_asked_when_the_script_stays_wrong(student_client, db, answer_audio, monkeypatch):  # noqa: F811
@@ -180,6 +197,12 @@ def test_one_off_plan_opens_access_for_its_days(client, db, stripe_env):  # noqa
 
     send(client, event("invoice.payment_failed", {"id": "in_old", "customer": "cus_9"}))
     assert client.get("/api/me").json()["has_active_plan"] is True  # the days paid for stay open
+
+    # An older monthly subscription that ends or fails must not take the paid days away either.
+    old = {"id": "sub_old", "customer": "cus_9", "metadata": {"user_id": uid}}
+    for kind, status in (("updated", "past_due"), ("deleted", "canceled")):
+        send(client, event(f"customer.subscription.{kind}", {**old, "status": status}))
+        assert user(db).subscription_status == SubscriptionStatus.ACTIVE and user(db).access_expires_at == end
 
     user(db).access_expires_at = utcnow() - timedelta(minutes=1)
     db.commit()

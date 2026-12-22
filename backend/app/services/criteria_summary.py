@@ -28,6 +28,14 @@ def _band(per_dialogue: float, bands: dict) -> str:
     return "weak"
 
 
+def shown_deduction(da: DialogueAttempt, field: str) -> float:
+    """Marks lost in one criterion, without segments still waiting for a teacher: what the AI made of those may be wrong."""
+    if any(sa.scoring_status == ScoringStatus.FAILED for sa in da.segment_attempts):
+        return round(sum(getattr(sa, field) or 0 for sa in da.segment_attempts
+                         if sa.scoring_status != ScoringStatus.FAILED), 2)
+    return getattr(da, field) or 0
+
+
 def criteria_summary(das: list[DialogueAttempt]) -> dict:
     """Summary text per criterion over the given dialogue attempts (one for practice, two for a mock test)."""
     cfg = feedback_config()
@@ -40,7 +48,7 @@ def criteria_summary(das: list[DialogueAttempt]) -> dict:
     too_little = bool(segments) and answered / len(segments) < float(cfg["min_answered_share"])
     for key, field, sources in _CRITERIA:
         text = cfg[key]
-        deduction = sum(getattr(d, field) or 0 for d in das)
+        deduction = sum(shown_deduction(d, field) for d in das)
         kinds = Counter(kind(r) for sa in segments if not sa.invalid_reason for attr, kind in sources
                         for r in getattr(sa, attr) if (r.deduction or 0) > 0)
         if too_little and key in ("language", "fluency"):

@@ -203,6 +203,13 @@ def _invoice_subscription_id(invoice: dict) -> str | None:
     return sub.get("id") if isinstance(sub, dict) else sub
 
 
+def _paid_days(db: Session, user: User) -> Subscription | None:
+    """The single payment whose days are still running. They stay open whatever happens to an older subscription."""
+    return db.scalar(select(Subscription).where(Subscription.user_id == user.id, Subscription.source == ONE_OFF,
+                                                Subscription.current_period_end > utcnow())
+                     .order_by(Subscription.current_period_end.desc()).limit(1))
+
+
 def _apply_subscription(db: Session, sub: dict, created: datetime | None, deleted: bool = False) -> None:
     user = _user_for(db, sub)
     if not user:
@@ -227,6 +234,9 @@ def _apply_subscription(db: Session, sub: dict, created: datetime | None, delete
     user.subscription_status = SubscriptionStatus.EXPIRED if deleted else STATUS_MAP.get(
         row.status, SubscriptionStatus.INACTIVE)
     user.access_expires_at = None  # Stripe now manages access (replaces a manual grant's end date)
+    if user.subscription_status not in (SubscriptionStatus.ACTIVE, SubscriptionStatus.TRIAL) and (paid := _paid_days(db, user)):
+        user.subscription_status, user.access_expires_at = SubscriptionStatus.ACTIVE, paid.current_period_end
+        user.plan_id = paid.plan_id
     customer = sub.get("customer")
     if customer and not user.stripe_customer_id:
         user.stripe_customer_id = customer
@@ -330,10 +340,7 @@ def _on_invoice_failed(db: Session, invoice: dict, created: datetime | None = No
     row = db.scalar(select(Subscription).where(Subscription.stripe_subscription_id == sub_id)) if sub_id else None
     if _is_stale(row, created):
         return
-    # Days already paid for with a single payment stay open, whatever happens to an older subscription's invoice.
-    paid_days = db.scalar(select(Subscription.id).where(Subscription.user_id == user.id, Subscription.source == ONE_OFF,
-                                                        Subscription.current_period_end > utcnow()))
-    if not paid_days:
+    if not _paid_days(db, user):
         user.subscription_status = SubscriptionStatus.EXPIRED
     if row:
         row.last_event_at = created or row.last_event_at

@@ -189,7 +189,9 @@ def add_review(db: Session, sa: SegmentAttempt, reviewer_id, target_type: str, t
                          target_id=target_id, original_deduction=original, revised_deduction=revised,
                          review_notes=notes)
     db.add(review)
-    sa.reviewed_by_admin, sa.needs_review = True, False
+    # A segment without a score (failed or held) is only done with "Mark reviewed": until then it stays in the queue.
+    if sa.scoring_status != ScoringStatus.FAILED or target_type == "segment":
+        sa.reviewed_by_admin, sa.needs_review = True, False
     sa.updated_at = utcnow()
     db.flush()
     return review

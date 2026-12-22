@@ -177,7 +177,8 @@ def charge_once(ev: Evaluation) -> Evaluation:
 
     def inside_distortion(text: str) -> bool:
         t = _norm(text)
-        return bool(t) and any(f" {t} " in f" {q} " for q in distorted)
+        # Most of the distorted wording, not a few words of a long quote: those can be a separate, added fact.
+        return bool(t) and any(f" {t} " in f" {q} " and 2 * len(t.split()) >= len(q.split()) for q in distorted)
 
     insertions, seen = [], set()
     for i in ev.insertions:
