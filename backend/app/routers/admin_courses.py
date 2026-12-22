@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session, selectinload
 from ..db import get_db
 from ..deps import CurrentUser, require_staff
 from ..models import ContentStatus, Course, CourseChapter, Lesson, LessonLink, Plan
+from ..seed import COURSES_SETTING, LAUNCH_COURSES
 from ..services import courses as outline_svc
-from ..services import content_images, lesson_links, teachers
+from ..services import content_images, lesson_links, platform, teachers
 from ..services.html import sanitize
 from ..services.plan_access import set_plan_keys
 from ..settings import get_settings
@@ -37,6 +38,7 @@ def course_dict(c: Course, lessons: bool = False) -> dict:
            "owner": {"id": str(c.owner.id), "name": c.owner.full_name} if c.owner else None,
            "image_url": content_images.url(c, f"/api/courses/{c.id}/image"),
            "banner_url": content_images.url(c, f"/api/courses/{c.id}/banner", "banner_key"),
+           "published_lessons": sum(1 for lesson in c.lessons if lesson.status == ContentStatus.PUBLISHED),
            "lesson_count": sum(1 for lesson in c.lessons if lesson.status != ContentStatus.ARCHIVED)}
     if lessons:
         numbers = outline_svc.display_numbers(c, published_only=False)
@@ -101,6 +103,15 @@ def _apply_course_language(db: Session, c: Course, body: CourseIn) -> None:
         c.language_pair_id = _pair(db, body.language).id if body.language else None
 
 
+def _check_publishable(c: Course) -> None:
+    """Students would open an empty course otherwise."""
+    if not any(lesson.status == ContentStatus.PUBLISHED for lesson in c.lessons):
+        drafts = sum(1 for lesson in c.lessons if lesson.status == ContentStatus.DRAFT)
+        raise HTTPException(400, "Cannot publish yet: this course has no published lessons. "
+                            + ("Set at least one lesson's status to Published first." if drafts
+                               else "Add a lesson and publish it first."))
+
+
 @router.post("/courses", status_code=201)
 def create_course(body: CourseIn, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
     """A teacher's course belongs to them and is shown only to their students; an admin's is for every student."""
@@ -108,6 +119,8 @@ def create_course(body: CourseIn, cu: CurrentUser = Depends(require_staff), db: 
         raise HTTPException(400, "key and title are required")
     if db.scalar(select(Course).where(Course.key == body.key)):
         raise HTTPException(409, "A course with this key already exists")
+    if body.status == ContentStatus.PUBLISHED:
+        raise HTTPException(400, "Create the course as a draft, add its lessons, then publish it")
     c = Course(key=body.key, title=body.title, description=body.description or "",
                at_a_glance_html=sanitize(body.at_a_glance_html or ""), status=body.status or ContentStatus.DRAFT,
                is_free=bool(body.is_free), sort_order=body.sort_order or 0,
@@ -128,6 +141,8 @@ def update_course(course_id: uuid.UUID, body: CourseIn, cu: CurrentUser = Depend
             raise HTTPException(400, f"The course {field} cannot be empty")
     if body.key and db.scalar(select(Course.id).where(Course.key == body.key, Course.id != c.id)):
         raise HTTPException(409, "A course with this key already exists")
+    if body.status == ContentStatus.PUBLISHED and c.status != ContentStatus.PUBLISHED:
+        _check_publishable(c)
     _apply_course_language(db, c, body)
     if "plan_keys" in body.model_fields_set:
         set_plan_keys(db, c, body.plan_keys)
@@ -137,6 +152,23 @@ def update_course(course_id: uuid.UUID, body: CourseIn, cu: CurrentUser = Depend
     db.commit()
     db.refresh(c)
     return course_dict(c, lessons=True)
+
+
+@router.delete("/courses/{course_id}", status_code=204)
+def delete_course(course_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    """Deletes the course for good: its chapters, lessons, files, images and students' completion ticks.
+    (Hide keeps all of it.)"""
+    c = _course(db, course_id, cu)
+    for lesson in c.lessons:
+        for link in lesson.links:
+            lesson_links.delete_file(link)
+    for field, _ in IMAGE_FIELDS.values():
+        content_images.remove(c, field)
+    if c.key in {spec["key"] for spec in LAUNCH_COURSES}:  # else the next deploy's seed would bring it back
+        gone = platform.get_value(db, COURSES_SETTING).get("deleted", [])
+        platform.set_value(db, COURSES_SETTING, {"deleted": sorted({*gone, c.key})}, cu.id)
+    db.delete(c)
+    db.commit()
 
 
 # Two images per course: the thumbnail (image_key, on the course card) and the banner (banner_key, across the top of

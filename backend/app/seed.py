@@ -24,7 +24,7 @@ from .settings import get_settings
 log = logging.getLogger("seed")
 
 # Common CCL dialogue domains.
-TOPICS = ["Health", "Legal", "Financial", "Education", "Community", "Consumer Affairs", "Immigration",
+TOPICS = ["Health", "Legal", "Financial", "Education", "Community", "Consumer Affairs", "Immigration and Settlement",
           "Employment", "Housing", "Social Services", "Business", "Insurance"]
 
 # The two MVP courses named in the client brief, created once as empty Drafts so admins only add lessons (in the
@@ -34,6 +34,8 @@ LAUNCH_COURSES = [
     {"key": "exam-prep-fil", "title": "Exam Preparation (Filipino to English)", "is_free": False, "lote": "fil",
      "sort_order": 2},
 ]
+
+COURSES_SETTING = "courses"  # {"deleted": [keys]}: launch courses an admin deleted, not to be created again
 
 PLANS = [
     {"key": "self-study", "name": "Self-Study", "sort_order": 1, "contact_only": False, "highlight": True},
@@ -75,8 +77,9 @@ def seed(db: Session) -> None:
         if not db.scalar(select(Topic).where(Topic.name == name)):
             db.add(Topic(name=name, sort_order=i))
 
+    deleted = platform.get_value(db, COURSES_SETTING).get("deleted", [])
     for spec in LAUNCH_COURSES:
-        if not db.scalar(select(Course.id).where(Course.key == spec["key"])):
+        if spec["key"] not in deleted and not db.scalar(select(Course.id).where(Course.key == spec["key"])):
             pair = get_or_create_pair(db, langs["en"], langs[spec["lote"]]) if spec["lote"] else None
             db.add(Course(key=spec["key"], title=spec["title"], is_free=spec["is_free"], sort_order=spec["sort_order"],
                           status=ContentStatus.DRAFT, language_pair_id=pair.id if pair else None))

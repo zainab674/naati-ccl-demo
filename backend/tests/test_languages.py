@@ -82,7 +82,7 @@ def test_courses_for_all_languages_and_for_one(admin_client, db):
 def test_admin_dialogue_list_filters_by_language(admin_client, db):
     make_dialogue(db, key="fil-1", lote="fil")
     make_dialogue(db, key="zh-1", lote="zh")
-    rows = admin_client.get("/api/admin/dialogues?language=zh").json()
+    rows = admin_client.get("/api/admin/dialogues?language=zh").json()["items"]
     assert [(r["key"], r["language"]) for r in rows] == [("zh-1", "zh")]
 
 

@@ -6,14 +6,14 @@ import { type ChangeEvent, type FormEvent, Suspense, useEffect, useState } from 
 
 import AuthLayout from "@/components/AuthLayout";
 import { Button, ErrorNote, Field, inputClass, SuccessNote } from "@/components/ui";
-import { api, fetchLanguages, type Language, safeNext } from "@/lib/api";
+import { api, fetchOfferedLanguages, type Language, safeNext } from "@/lib/api";
 
 function SignupForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [f, setF] = useState({ first_name: "", last_name: "", email: "", password: "", target_exam_date: "", language: "" });
   const [languages, setLanguages] = useState<Language[]>([]);
-  useEffect(() => { fetchLanguages().then(setLanguages).catch(() => {}); }, []);
+  useEffect(() => { fetchOfferedLanguages().then(setLanguages).catch(() => {}); }, []);
   // From a teacher's class link (/join/<code>): the new account joins that teacher's class.
   const teacherCode = params.get("teacher");
   const [teacher, setTeacher] = useState<string | null>(null);

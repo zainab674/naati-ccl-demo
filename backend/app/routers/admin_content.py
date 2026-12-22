@@ -4,7 +4,7 @@ import re
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -80,10 +80,11 @@ def dialogue_summary(d: Dialogue) -> dict:
 
 
 @router.get("/dialogues")
-def list_dialogues(q: str = "", status: ContentStatus | Literal[""] = "", language: str = "", db: Session = Depends(get_db)):
-    # Load segments and meaning units in two queries, not one per dialogue and segment (the live library has hundreds).
-    query = (select(Dialogue).options(selectinload(Dialogue.segments).selectinload(Segment.meaning_units))
-             .order_by(Dialogue.sort_order, Dialogue.title))
+def list_dialogues(q: str = "", status: ContentStatus | Literal[""] = "", language: str = "",
+                   page: int = Query(default=1, ge=1), page_size: int = Query(default=50, ge=1, le=100),
+                   db: Session = Depends(get_db)):
+    """One page of dialogues; the library has hundreds."""
+    query = select(Dialogue)
     if language:
         query = query.where(Dialogue.language_pair_id == _pair(db, language).id)
     if status:
@@ -91,7 +92,12 @@ def list_dialogues(q: str = "", status: ContentStatus | Literal[""] = "", langua
     if q:
         like = f"%{q.lower()}%"
         query = query.where(func.lower(Dialogue.title).like(like) | func.lower(Dialogue.key).like(like))
-    return [dialogue_summary(d) for d in db.scalars(query)]
+    total = db.scalar(select(func.count()).select_from(query.with_only_columns(Dialogue.id).subquery())) or 0
+    # Load segments and meaning units in two queries, not one per dialogue and segment.
+    rows = db.scalars(query.options(selectinload(Dialogue.segments).selectinload(Segment.meaning_units))
+                      .order_by(Dialogue.sort_order, Dialogue.title, Dialogue.id)
+                      .offset((page - 1) * page_size).limit(page_size))
+    return {"items": [dialogue_summary(d) for d in rows], "total": total, "page": page, "page_size": page_size}
 
 
 @router.get("/dialogues/{dialogue_id}")

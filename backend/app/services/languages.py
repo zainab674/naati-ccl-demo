@@ -2,7 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Language, LanguagePair, LanguageType
+from ..models import ContentStatus, Dialogue, Language, LanguagePair, LanguageType, RecordStatus
 
 
 class LanguageRuleError(ValueError):
@@ -60,6 +60,23 @@ def student_pair(db: Session, user, language: str = "") -> LanguagePair | None:
     if language and not lote:
         raise LanguageRuleError(f"Unknown language '{language}'")
     return pair_for(db, lote) if lote else None
+
+
+def active_lotes(db: Session) -> list[Language]:
+    return list(db.scalars(select(Language).where(Language.language_type == LanguageType.LOTE,
+                                                  Language.status == RecordStatus.ACTIVE).order_by(Language.name)))
+
+
+def offered_languages(db: Session, keep: str = "") -> list[Language]:
+    """The languages students can choose: those with published dialogues. Before anything is published, those with
+    dialogues being prepared, so that sign-up still works."""
+    def having(*where) -> set:
+        return set(db.scalars(select(LanguagePair.lote_language_id).join(
+            Dialogue, Dialogue.language_pair_id == LanguagePair.id).where(*where).distinct()))
+
+    rows = active_lotes(db)
+    ready = having(Dialogue.status == ContentStatus.PUBLISHED) or having(Dialogue.status != ContentStatus.ARCHIVED)
+    return [lang for lang in rows if not ready or lang.id in ready or lang.code == keep]
 
 
 def lotes_by_code(db: Session) -> dict[str, Language]:

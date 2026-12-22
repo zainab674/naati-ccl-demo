@@ -17,11 +17,16 @@ type DialogueRow = {
 };
 
 
+type DialoguePage = { items: DialogueRow[]; total: number; page: number; page_size: number };
+const PAGE_SIZE = 50;
+
 type BulkResult = { published: number; segments_approved: number; skipped: { id: string; key: string; title: string; problems: string[] }[] };
 
 export default function AdminDialogues() {
   const router = useRouter();
   const [rows, setRows] = useState<DialogueRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [language, setLanguage] = useState("");
@@ -34,11 +39,20 @@ export default function AdminDialogues() {
   useEffect(() => { fetchLanguages().then(setLanguages).catch(() => {}); }, []);
 
   useEffect(() => {
+    let stale = false;  // a slower earlier request must not overwrite a newer page or filter
     const t = setTimeout(() => {
-      api<DialogueRow[]>(`/admin/dialogues?q=${encodeURIComponent(q)}&status=${status}&language=${language}`).then((d) => { setRows(d); setError(""); }).catch((e) => setError(e.message));
+      api<DialoguePage>(`/admin/dialogues?q=${encodeURIComponent(q)}&status=${status}&language=${language}&page=${page}&page_size=${PAGE_SIZE}`).then((d) => {
+        if (stale) return;
+        const last = Math.max(1, Math.ceil(d.total / PAGE_SIZE));
+        if (page > last) { setPage(last); return; }  // e.g. the last dialogue of the last page was deleted
+        setRows(d.items); setTotal(d.total); setError("");
+      }).catch((e) => { if (!stale) setError(e.message); });
     }, 200);
-    return () => clearTimeout(t);
-  }, [q, status, language, reload]);
+    return () => { stale = true; clearTimeout(t); };
+  }, [q, status, language, page, reload]);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  /** A filter change starts again from the first page. */
+  const filter = (set: (v: string) => void) => (v: string) => { set(v); setPage(1); };
 
   // Hide = Archived: students no longer see it, results stay. Show publishes it again (refused if not ready).
   const act = async (d: DialogueRow, kind: "hide" | "show" | "delete") => {
@@ -76,11 +90,11 @@ export default function AdminDialogues() {
       <PageHeader title="Dialogues" subtitle="Imported dialogues start as Draft. Tick drafts to approve and publish many at once."
         actions={<div className="flex gap-2"><LinkButton href="/admin/mock-tests" variant="secondary"><ClipboardCheck className="size-4" /> Mock tests</LinkButton><LinkButton href="/admin/imports"><Upload className="size-4" /> Import CSV</LinkButton></div>} />
       <div className="mb-4 flex flex-wrap gap-3">
-        <input placeholder="Search title or key" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputClass} mt-0 !w-72`} />
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className={`${inputClass} mt-0 !w-44`}>
+        <input placeholder="Search title or key" value={q} onChange={(e) => filter(setQ)(e.target.value)} className={`${inputClass} mt-0 !w-72`} />
+        <select value={status} onChange={(e) => filter(setStatus)(e.target.value)} className={`${inputClass} mt-0 !w-44`}>
           <option value="">All statuses</option><option>Draft</option><option>Published</option><option>Archived</option>
         </select>
-        <select value={language} onChange={(e) => setLanguage(e.target.value)} className={`${inputClass} mt-0 !w-44`}>
+        <select value={language} onChange={(e) => filter(setLanguage)(e.target.value)} className={`${inputClass} mt-0 !w-44`}>
           <option value="">All languages</option>
           {languages.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
         </select>
@@ -140,9 +154,19 @@ export default function AdminDialogues() {
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={9} className="px-5 py-6 text-slate-500">No dialogues yet. Import scripts and audio, or a CSV, to add some.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={9} className="px-5 py-6 text-slate-500">{q || status || language ? "No dialogues match these filters." : "No dialogues yet. Import scripts and audio, or a CSV, to add some."}</td></tr>}
             </tbody>
           </table>
+          {total > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
+              <span>{(page - 1) * PAGE_SIZE + 1} to {Math.min(page * PAGE_SIZE, total)} of {total}</span>
+              {pages > 1 && <div className="flex items-center gap-2">
+                <Button size="sm" variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+                <span>Page {page} of {pages}</span>
+                <Button size="sm" variant="secondary" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</Button>
+              </div>}
+            </div>
+          )}
         </Card>
       )}
     </>

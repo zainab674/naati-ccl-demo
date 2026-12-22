@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import CurrentUser, current_user, has_active_plan
+from ..deps import CurrentUser, current_user, effective_status, has_active_plan
 from ..models import Payment, Plan, Subscription
 from ..services import billing
 from ..services.enrolment import access_is_manual
@@ -19,7 +19,8 @@ log = logging.getLogger("billing")
 def plan_dict(p: Plan) -> dict:
     return {"key": p.key, "name": p.name, "description": p.description, "features": p.features,
             "price_display": billing.price_display(p), "contact_only": p.contact_only or not p.stripe_price_id,
-            "tagline": p.tagline, "cta_label": p.cta_label, "contact_email": p.contact_email, "highlight": p.highlight}
+            "tagline": p.tagline, "cta_label": p.cta_label, "contact_email": p.contact_email, "highlight": p.highlight,
+            "access_days": p.access_days}
 
 
 @router.get("/public/plans")
@@ -69,11 +70,13 @@ def billing_status(cu: CurrentUser = Depends(current_user), db: Session = Depend
                     .order_by(Subscription.created_at.desc()))
     payments = db.scalars(select(Payment).where(Payment.user_id == cu.id).order_by(Payment.created_at.desc())).all()
     return {
-        "subscription_status": cu.user.subscription_status.value,
+        "subscription_status": effective_status(cu.user).value,
+        "access_expires_at": cu.user.access_expires_at.isoformat() if cu.user.access_expires_at else None,
         "plan_key": sub.plan.key if sub and sub.plan else None,
         "has_billing_account": bool(cu.user.stripe_customer_id),
         "subscription": None if not sub else {
             "plan": sub.plan.name if sub.plan else None, "status": sub.status,
+            "source": sub.source,
             "current_period_end": sub.current_period_end.isoformat() if sub.current_period_end else None,
             "cancel_at_period_end": sub.cancel_at_period_end},
         "payments": [{"amount": p.amount, "currency": p.currency, "receipt_url": p.receipt_url,

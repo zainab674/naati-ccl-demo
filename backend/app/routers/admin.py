@@ -26,7 +26,9 @@ def overview(cu: CurrentUser = Depends(require_staff), db: Session = Depends(get
     review = teachers.scope_by_student(
         select(SegmentAttempt.id).join(DialogueAttempt, SegmentAttempt.dialogue_attempt_id == DialogueAttempt.id)
         .where(SegmentAttempt.needs_review, ~SegmentAttempt.reviewed_by_admin), me, DialogueAttempt.user_id)
-    courses = select(Course.id) if me.is_admin else select(Course.id).where(Course.owner_id == me.id)
+    courses = select(Course.id).where(Course.status == ContentStatus.PUBLISHED)  # what students see
+    if not me.is_admin:
+        courses = courses.where(Course.owner_id == me.id)
     imports = db.scalars(select(ImportJob).order_by(ImportJob.created_at.desc()).limit(5)).all() if me.is_admin else []
     new_days = ccl_config()["dashboard"]["new_accounts_days"]
     return {

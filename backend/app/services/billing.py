@@ -7,19 +7,23 @@ import json
 import logging
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import stripe
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..db import utcnow
 from ..models import Payment, Plan, StripeEvent, Subscription, SubscriptionStatus, User
 from ..settings import get_settings
 from .email import send_template
 from .enrolment import access_is_manual
 
 log = logging.getLogger("billing")
+
+
+ONE_OFF = "one_off"  # Subscription.source of a single payment that opens a plan for a number of days
 
 
 class BillingNotConfigured(RuntimeError):
@@ -51,6 +55,11 @@ def price_display(plan: Plan) -> str:
     """Admin-set display text wins; otherwise read the Stripe Price (cached 10 minutes); otherwise empty."""
     if plan.price_display:
         return plan.price_display
+    text = _stripe_price_text(plan)
+    return f"{text} for {plan.access_days} days" if text and plan.access_days else text
+
+
+def _stripe_price_text(plan: Plan) -> str:
     if not plan.stripe_price_id or not get_settings().stripe_secret_key:
         return ""
     cached = _price_cache.get(plan.stripe_price_id)
@@ -79,9 +88,14 @@ def ensure_customer(db: Session, user: User) -> str:
     return customer.id
 
 
+def checkout_mode(plan: Plan) -> str:
+    """A plan sold for a number of days is one payment; the others follow STRIPE_CHECKOUT_MODE."""
+    return "payment" if plan.access_days else get_settings().stripe_checkout_mode
+
+
 def create_checkout(db: Session, user: User, plan: Plan) -> str:
     s = get_settings()
-    mode = s.stripe_checkout_mode
+    mode = checkout_mode(plan)
     params: dict = {
         "mode": mode,
         "customer": ensure_customer(db, user),
@@ -238,6 +252,19 @@ def _send_receipt(db: Session, user: User, plan: Plan | None, payment: Payment) 
         "dashboard_url": f"{s.app_url}/dashboard"}, user_id=user.id)
 
 
+def _open_for_days(db: Session, user: User, plan: Plan, session: dict, created: datetime | None) -> None:
+    """Access for plan.access_days from the payment. Recorded once per checkout, so a second event for the same
+    checkout cannot move the end date."""
+    row = db.scalar(select(Subscription).where(Subscription.stripe_checkout_session_id == session.get("id"),
+                                               Subscription.source == ONE_OFF))
+    if not row:
+        row = Subscription(user_id=user.id, plan_id=plan.id, source=ONE_OFF, status="paid",
+                           stripe_checkout_session_id=session.get("id"), last_event_at=created,
+                           current_period_end=(created or utcnow()) + timedelta(days=plan.access_days))
+        db.add(row)
+    user.access_expires_at = row.current_period_end
+
+
 def _on_checkout_completed(db: Session, session: dict, created: datetime | None = None) -> None:
     user = _user_for(db, session)
     if not user:
@@ -253,6 +280,8 @@ def _on_checkout_completed(db: Session, session: dict, created: datetime | None 
     if session.get("mode") == "payment":
         # One-off purchase: unlock now and record the payment (subscriptions are recorded from invoices).
         user.subscription_status, user.access_expires_at = SubscriptionStatus.ACTIVE, None
+        if plan and plan.access_days:
+            _open_for_days(db, user, plan, session, created)
         payment = _record_payment(db, user, plan, invoice_id=session.get("invoice"),
                                   payment_intent=session.get("payment_intent"), session_id=session.get("id"),
                                   amount=session.get("amount_total"), currency=session.get("currency"))
@@ -301,7 +330,11 @@ def _on_invoice_failed(db: Session, invoice: dict, created: datetime | None = No
     row = db.scalar(select(Subscription).where(Subscription.stripe_subscription_id == sub_id)) if sub_id else None
     if _is_stale(row, created):
         return
-    user.subscription_status = SubscriptionStatus.EXPIRED
+    # Days already paid for with a single payment stay open, whatever happens to an older subscription's invoice.
+    paid_days = db.scalar(select(Subscription.id).where(Subscription.user_id == user.id, Subscription.source == ONE_OFF,
+                                                        Subscription.current_period_end > utcnow()))
+    if not paid_days:
+        user.subscription_status = SubscriptionStatus.EXPIRED
     if row:
         row.last_event_at = created or row.last_event_at
 

@@ -5,11 +5,11 @@ import { type FormEvent, useEffect, useState } from "react";
 
 import { useUser } from "@/components/AppShell";
 import { Badge, Button, Card, ErrorNote, Field, inputClass, PageHeader, SuccessNote } from "@/components/ui";
-import { api, fetchLanguages, fmtDate, type Language } from "@/lib/api";
+import { api, fetchOfferedLanguages, fmtDate, type Language } from "@/lib/api";
 
 type Billing = {
   subscription_status: string; has_billing_account: boolean;
-  subscription: { plan: string | null; status: string; current_period_end: string | null; cancel_at_period_end: boolean } | null;
+  subscription: { plan: string | null; status: string; source: string; current_period_end: string | null; cancel_at_period_end: boolean } | null;
   payments: { amount: number; currency: string; receipt_url: string; created_at: string }[];
 };
 
@@ -24,8 +24,8 @@ export default function AccountPage() {
 
   useEffect(() => {
     api<Billing>("/billing/status").then(setBilling).catch(() => {});
-    fetchLanguages().then(setLanguages).catch(() => {});
-  }, []);
+    fetchOfferedLanguages(user.language ?? "").then(setLanguages).catch(() => {});
+  }, [user.language]);
 
   const saveProfile = async (e: FormEvent) => {
     e.preventDefault();
@@ -72,7 +72,7 @@ export default function AccountPage() {
             <p className="mt-1 text-sm text-slate-500">
               Status: <Badge tone={user.has_active_plan ? "green" : "slate"}>{user.subscription_status}</Badge>
               {billing?.subscription?.plan && <> · {billing.subscription.plan}</>}
-              {billing?.subscription?.current_period_end && <> · {billing.subscription.cancel_at_period_end ? "ends" : "renews"} {fmtDate(billing.subscription.current_period_end)}</>}
+              {billing?.subscription?.current_period_end && <> · {billing.subscription.source === "one_off" ? "access until" : billing.subscription.cancel_at_period_end ? "ends" : "renews"} {fmtDate(billing.subscription.current_period_end)}</>}
             </p>
           </div>
           {billing?.has_billing_account ? (

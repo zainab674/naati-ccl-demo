@@ -8,7 +8,7 @@ export type FluencyItem = ItemBase & { type: string; transcript_excerpt: string;
 
 export type SegmentResult = {
   segment_attempt_id: string; number: number; direction: string; source_language: string; target_language: string;
-  source_transcript: string | null; answered: boolean; skipped: boolean; has_recording: boolean; transcript: string;
+  source_transcript: string | null; answered: boolean; skipped: boolean; has_recording: boolean; transcript: string; invalid: boolean; invalid_reason: string;
   stt_provider: string; feedback: string; scoring_status: string; needs_review: boolean; reviewed: boolean; play_count: number;
   deductions: Deductions; accuracy: AccuracyItem[]; insertions: AccuracyItem[]; language: LanguageItem[]; fluency: FluencyItem[];
   // admin only
@@ -25,7 +25,7 @@ export type DialogueResult = {
   summary: CriteriaSummary;
 };
 
-export type CriterionSummary = { band: "strong" | "good" | "fair" | "weak"; error_count: number; text: string };
+export type CriterionSummary = { band: "strong" | "good" | "fair" | "weak" | "not_enough"; error_count: number; text: string };
 export type CriteriaSummary = {
   accuracy: CriterionSummary; language: CriterionSummary; fluency: CriterionSummary;
   repeats: { count: number; penalised: number; text: string };

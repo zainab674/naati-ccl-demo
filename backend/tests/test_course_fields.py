@@ -13,8 +13,9 @@ from .conftest import signup
 
 
 def _course(admin):
-    c = admin.post("/api/admin/courses", json={"key": "c1", "title": "Course", "status": "Published", "is_free": True}).json()
+    c = admin.post("/api/admin/courses", json={"key": "c1", "title": "Course", "is_free": True}).json()
     lesson = admin.post(f"/api/admin/courses/{c['id']}/lessons", json={"title": "L1", "status": "Published"}).json()
+    assert admin.patch(f"/api/admin/courses/{c['id']}", json={"status": "Published"}).status_code == 200
     return c["id"], lesson["id"]
 
 
@@ -56,9 +57,10 @@ def test_lesson_notes_and_duration(admin_client):
 
 
 def test_notes_stay_behind_the_paid_lock(admin_client):
-    c = admin_client.post("/api/admin/courses", json={"key": "paid", "title": "Paid", "status": "Published"}).json()
+    c = admin_client.post("/api/admin/courses", json={"key": "paid", "title": "Paid"}).json()
     lesson = admin_client.post(f"/api/admin/courses/{c['id']}/lessons",
                                json={"title": "L", "status": "Published", "notes_html": "<p>Paid notes</p>"}).json()
+    assert admin_client.patch(f"/api/admin/courses/{c['id']}", json={"status": "Published"}).status_code == 200
     student = TestClient(app)
     signup(student)
     assert student.get(f"/api/lessons/{lesson['id']}").status_code == 402

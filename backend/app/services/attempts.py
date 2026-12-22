@@ -44,6 +44,18 @@ class AttemptRef:
     def step(self) -> str:
         return self.mock.current_step if self.mock else self.dialogue_attempts[0].current_step
 
+    @property
+    def active_seconds(self) -> int:
+        return (self.mock or self.dialogue_attempts[0]).active_seconds
+
+    def add_time(self, seconds: int | None) -> None:
+        """The player's clock: time with the test open, so a break between two sittings is not counted. It only goes
+        up, and never past the time since the attempt began."""
+        row = self.mock or self.dialogue_attempts[0]
+        if seconds is not None and row.started_at:
+            limit = int((utcnow() - row.started_at).total_seconds()) + 5
+            row.active_seconds = max(row.active_seconds, min(seconds, limit))
+
     def set_step(self, step: str) -> None:
         if self.mock:
             self.mock.current_step = step
@@ -190,7 +202,6 @@ def state(ref: AttemptRef) -> dict:
     cfg = ccl_config()
     seg_cfg = cfg["segment"]
     title = ref.mock.mock_test.title if ref.mock else ref.dialogue_attempts[0].dialogue.title
-    started = ref.mock.started_at if ref.mock else ref.dialogue_attempts[0].started_at
     timer = cfg.get("timer", {})
     current = None
     for da in ref.dialogue_attempts:
@@ -203,8 +214,8 @@ def state(ref: AttemptRef) -> dict:
     return {
         "id": str(ref.id), "kind": ref.kind, "title": title, "status": ref.status.value, "step": ref.step,
         "current": current,
-        # Seconds since the attempt began, from the server clock (the player's countdown does not trust the device).
-        "elapsed_seconds": int((utcnow() - started).total_seconds()) if started else 0,
+        # Seconds spent in the player so far, across every sitting of this attempt.
+        "elapsed_seconds": ref.active_seconds,
         "config": {"time_limit_minutes": timer.get("mock_minutes" if ref.mock else "practice_minutes", 0),
                    "max_repeats_per_dialogue": seg_cfg.get("max_repeats_per_dialogue"),
                    "free_repeats_per_dialogue": scoring_config().get("free_repeats_per_dialogue", 0),

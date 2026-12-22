@@ -91,6 +91,9 @@ export function fetchLanguages() {
   return languagesCache;
 }
 
+/** The languages a student can choose: those with published dialogues, plus the one they already have. */
+export const fetchOfferedLanguages = (keep = "") => api<Language[]>(`/public/languages?offered=true&keep=${encodeURIComponent(keep)}`);
+
 /** Admins and teachers open the staff area (/admin); teachers only see its student and review screens. */
 export const isStaff = (u: Pick<User, "role">) => u.role === "admin" || u.role === "teacher";
 

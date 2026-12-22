@@ -30,7 +30,7 @@ export default function AdminOverview() {
     { label: "Published dialogues", value: o.dialogues_published, sub: `${o.dialogues_total} in total, ${o.dialogues_draft} ${o.dialogues_draft === 1 ? "draft" : "drafts"}`, href: "/admin/dialogues", adminOnly: true },
     { label: "Dialogue attempts", value: o.attempts, sub: teacher ? "by your students" : "all time", href: "/admin/students" },
     { label: "Segments to review", value: o.segments_needing_review, sub: "flagged by scoring", href: "/admin/review" },
-    ...(teacher ? [{ label: "Your courses", value: o.courses, sub: "shown to your students", href: "/admin/courses" }] : []),
+    ...(teacher ? [{ label: "Published courses", value: o.courses, sub: "shown to your students", href: "/admin/courses" }] : []),
   ].filter((s) => !(teacher && s.adminOnly));
   return (
     <>

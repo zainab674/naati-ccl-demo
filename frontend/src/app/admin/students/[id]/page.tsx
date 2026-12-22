@@ -55,7 +55,7 @@ export default function AdminStudent() {
             <div className="flex justify-between"><span className="text-slate-500">Access</span>
               <span><Badge tone={subTone(s.subscription_status)}>{s.subscription_status}</Badge>
                 {s.access_expires_at && <span className="ml-2 text-slate-500">until {fmtDate(s.access_expires_at)}</span>}</span></div>
-            {s.subscription_status !== "None" && s.subscription_status !== "Expired" && (
+            {["Active", "Trial"].includes(s.subscription_status) && (
               <div className="flex justify-between"><span className="text-slate-500">Plan</span><span>{s.plan?.name ?? "All plans"}</span></div>)}
             {!s.is_active && <div className="flex justify-between"><span className="text-slate-500">Account</span><Badge>Deactivated</Badge></div>}
             {s.enrolled_by && <div className="flex justify-between"><span className="text-slate-500">Enrolled by</span><span>{s.enrolled_by}</span></div>}

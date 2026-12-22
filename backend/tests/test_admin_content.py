@@ -9,7 +9,7 @@ from .factories import make_course, make_dialogue
 
 def test_dialogue_list_detail_and_publish_rules(admin_client, db):
     d = make_dialogue(db, status=ContentStatus.DRAFT)
-    rows = admin_client.get("/api/admin/dialogues").json()
+    rows = admin_client.get("/api/admin/dialogues").json()["items"]
     assert rows[0]["key"] == "dlg-1" and rows[0]["segments"] == 3 and rows[0]["meaning_units"] == 6
     detail = admin_client.get(f"/api/admin/dialogues/{d.id}").json()
     assert detail["publish_problems"] == [] and len(detail["segments"]) == 3

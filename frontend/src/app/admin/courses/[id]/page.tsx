@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, FileText, FolderPlus, Link2, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import HtmlEditor from "@/components/HtmlEditor";
@@ -56,6 +56,7 @@ const GLANCE_STARTER = `<ul>
 
 export default function CourseEditor() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [c, setC] = useState<Course | null>(null);
   const [form, setForm] = useState({ title: "", description: "", at_a_glance_html: "", sort_order: 0, language: "", is_free: false, plan_keys: [] as string[] });
   const [saving, setSaving] = useState(false);
@@ -93,7 +94,23 @@ export default function CourseEditor() {
     setSaving(false);
   };
 
+  // The lesson editor holds its own unsaved text; opening another lesson would drop it without a word.
+  const [lessonDirty, setLessonDirty] = useState(false);
+  const mayLeaveLesson = () => !lessonDirty
+    || confirm("This lesson has unsaved changes. Leave it and lose them?\n\nChoose Cancel to go back and press Save lesson first.");
+  const openLesson = (lessonId: string) => { if (lessonId !== selected && mayLeaveLesson()) setSelected(lessonId); };
+
+  const deleteCourse = async () => {
+    if (!c) return;
+    const n = c.lessons.length;
+    if (!confirm(`Delete the course "${c.title}" for good? Its ${n} lesson${n === 1 ? "" : "s"}, files, images and students' completion ticks are removed. This cannot be undone. (To take it off the site but keep it, use Hide.)`)) return;
+    setMsg({});
+    try { await api(`/admin/courses/${id}`, { method: "DELETE" }); router.push("/admin/courses"); }
+    catch (e) { setMsg({ err: (e as Error).message }); }
+  };
+
   const addLesson = async (chapterId: string | null = null) => {
+    if (!mayLeaveLesson()) return;
     try {
       const l = await api<Lesson>(`/admin/courses/${id}/lessons`, { method: "POST", json: { status: "Draft", chapter_id: chapterId } });
       await load();
@@ -132,7 +149,11 @@ export default function CourseEditor() {
       <PageHeader back="/admin/courses" title={c.title} subtitle={<><span className="font-mono">{c.key}</span> · <Link href="/admin/courses" className="text-brand-600 hover:underline">All courses</Link></>}
         actions={<div className="flex items-center gap-2"><Badge tone={statusTone(c.status)}>{c.status}</Badge>
           {c.status !== "Published" ? <Button size="sm" onClick={() => patchCourse({ status: "Published" })}>Publish</Button>
-            : <Button size="sm" variant="secondary" onClick={() => patchCourse({ status: "Archived" })}>Hide</Button>}</div>} />
+            : <Button size="sm" variant="secondary" onClick={() => patchCourse({ status: "Archived" })}>Hide</Button>}
+          <Button size="sm" variant="ghost" className="text-rose-600" onClick={deleteCourse}><Trash2 className="size-4" /> Delete</Button></div>} />
+      {c.status === "Published" && !c.lessons.some((l) => l.status === "Published") && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">Students see this course but it has no published lessons. Publish a lesson, or hide the course.</p>
+      )}
       {msg.ok && <div className="mb-4"><SuccessNote>{msg.ok}</SuccessNote></div>}
       {msg.err && <div className="mb-4"><ErrorNote>{msg.err}</ErrorNote></div>}
       <Card className="mb-6 grid gap-4 p-6 sm:grid-cols-[2fr_1fr]">
@@ -191,7 +212,7 @@ export default function CourseEditor() {
                 <ul className="divide-y divide-slate-100">
                   {lessons.map((l) => (
                     <li key={l.id} className={cx("group flex items-center hover:bg-slate-50", selected === l.id && "bg-brand-50")}>
-                      <button onClick={() => setSelected(l.id)} className="flex min-w-0 flex-1 items-center justify-between gap-2 py-3 pl-4 pr-1 text-left text-sm">
+                      <button onClick={() => openLesson(l.id)} className="flex min-w-0 flex-1 items-center justify-between gap-2 py-3 pl-4 pr-1 text-left text-sm">
                         <span className="min-w-0 truncate">{l.title}</span>
                         <span className="shrink-0 space-x-1"><AccessBadges value={l} />{l.status !== "Published" && <Badge tone={statusTone(l.status)}>{l.status}</Badge>}</span>
                       </button>
@@ -205,7 +226,7 @@ export default function CourseEditor() {
             ))}
           <div className="border-t border-slate-100 p-2"><Button size="sm" variant="secondary" onClick={addChapter}><FolderPlus className="size-4" /> Add chapter</Button></div>
         </Card>
-        {lesson ? <LessonEditor key={lesson.id} lesson={lesson} chapters={c.chapters} onSaved={() => load()}
+        {lesson ? <LessonEditor key={lesson.id} lesson={lesson} chapters={c.chapters} onSaved={() => load()} onDirty={setLessonDirty}
           onDeleted={(x) => { setSelected(null); apply(x); setMsg({ ok: "Lesson deleted." }); }} /> : <Card className="p-6 text-sm text-slate-500">Select a lesson to edit it.</Card>}
       </div>
     </>
@@ -271,13 +292,14 @@ function LessonLinks({ lesson, onSaved }: { lesson: Lesson; onSaved: () => void 
   );
 }
 
-function LessonEditor({ lesson, chapters, onSaved, onDeleted }: { lesson: Lesson; chapters: Chapter[]; onSaved: () => void; onDeleted: (c: Course) => void }) {
+function LessonEditor({ lesson, chapters, onSaved, onDeleted, onDirty }: { lesson: Lesson; chapters: Chapter[]; onSaved: () => void; onDirty: (dirty: boolean) => void; onDeleted: (c: Course) => void }) {
   const [f, setF] = useState(lesson);
   const [base, setBase] = useState(lesson);  // the lesson as last saved
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [busy, setBusy] = useState(false);
   const dirty = !same(lessonFields(f), lessonFields(base));
   useLeaveWarning(dirty);
+  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
 
   const save = async () => {
     setBusy(true);

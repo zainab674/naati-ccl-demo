@@ -245,7 +245,7 @@ function CategoryChart({ p, max }: { p: Performance; max: number }) {
 }
 
 function RecentAttempts({ d }: { d: Dashboard }) {
-  const [tab, setTab] = useState<"passed" | "other">("passed");
+  const [tab, setTab] = useState<"passed" | "other">(d.recent[0]?.outcome === "passed" || !d.recent.length ? "passed" : "other");  // where the newest attempt is
   // Without visible scores there is nothing to sort by, so all attempts are listed together.
   const rows = d.scores_shown ? d.recent.filter((a) => a.outcome === tab || (tab === "other" && !a.outcome)) : d.recent;
   const tabClass = (on: boolean) => cx("border-b-[3px] px-1 py-3 text-sm font-bold", on ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500");
@@ -264,7 +264,7 @@ function RecentAttempts({ d }: { d: Dashboard }) {
           <button role="tab" aria-selected={tab === "other"} className={tabClass(tab === "other")} onClick={() => setTab("other")}>Failed / Conditional</button>
         </div>
       )}
-      {rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">{d.recent.length ? "No attempts here yet." : "Your finished attempts will appear here."}</p>
+      {rows.length === 0 ? <p className="mt-4 text-sm text-slate-500">{d.recent.length ? (tab === "passed" ? "No passed attempts yet. See Failed / Conditional for the others." : "No failed or conditional attempts. See Passed for the others.") : "Your finished attempts will appear here."}</p>
         : <div className="-mx-6 mt-1 divide-y divide-slate-100">{rows.map((a) => <AttemptRow key={a.id} a={a} />)}</div>}
     </section>
   );

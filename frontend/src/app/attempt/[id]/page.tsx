@@ -18,6 +18,7 @@ import {
   type WavePart, WebcamBox, XC,
 } from "@/components/exam";
 import { JobTicker } from "@/components/JobTicker";
+import { CONTACT_URL } from "@/components/public";
 import { BrandName } from "@/components/Theme";
 import { Card, ErrorNote } from "@/components/ui";
 import { api, ApiError, type User } from "@/lib/api";
@@ -72,6 +73,14 @@ function cameraProblem(e: unknown): string {
   if (err?.name === "NotAllowedError") return "The camera is blocked for this site. Allow it from the lock icon in the address bar.";
   return "The camera could not start. Try again.";
 }
+/** Remembers on this device that the student turned the camera off, so resuming a test does not turn it back on. */
+const CAMERA_OFF_KEY = "ccl-camera-off";
+const cameraLeftOff = () => { try { return localStorage.getItem(CAMERA_OFF_KEY) === "1"; } catch { return false; } };
+const rememberCamera = (off: boolean) => {
+  try { if (off) localStorage.setItem(CAMERA_OFF_KEY, "1"); else localStorage.removeItem(CAMERA_OFF_KEY); } catch { /* storage blocked: only this sitting remembers */ }
+};
+/** How often the time spent is saved, so the timer goes on from there after a break. */
+const CLOCK_SAVE_MS = 30_000;
 const nowMs = () => Date.now();
 
 function buildPages(st: State): Page[] {
@@ -105,7 +114,8 @@ export default function Player() {
   const [example, setExample] = useState<{ attempts: number; blob: Blob | null; heard: boolean; playing: boolean }>({ attempts: 0, blob: null, heard: false, playing: false });
   const exampleAudio = useRef<HTMLAudioElement | null>(null);
   const [volume, setVolume] = useState(1);
-  const [clock, setClock] = useState<number | null>(null);  // seconds used, from the server at load, then ticking here
+  const [clock, setClock] = useState<number | null>(null);  // seconds spent in the player, from the server at load, then ticking here
+  const clockRef = useRef<number | null>(null);
   const [repeatAsk, setRepeatAsk] = useState(false);       // "Repeat this segment?" popup
   const [endAsk, setEndAsk] = useState(false);             // "End of dialogue" popup (Finish)
   const [exitAsk, setExitAsk] = useState(false);           // "Exit the test?" popup
@@ -134,6 +144,19 @@ export default function Player() {
     const t = setInterval(() => setClock((c) => (c === null ? c : c + 1)), 1000);
     return () => clearInterval(t);
   }, []);
+  useEffect(() => { clockRef.current = clock; }, [clock]);
+  /** Save the time spent so far. keepalive: also when the page is being closed. */
+  const saveClock = useCallback(() => {
+    if (clockRef.current === null) return;
+    api(`/attempts/${id}/clock`, { method: "POST", json: { elapsed_seconds: clockRef.current }, keepalive: true }).catch(() => {});
+  }, [id]);
+  const running = st?.status === "In Progress" && !submitted;
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(saveClock, CLOCK_SAVE_MS);
+    window.addEventListener("pagehide", saveClock);
+    return () => { clearInterval(t); window.removeEventListener("pagehide", saveClock); };
+  }, [running, saveClock]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -209,17 +232,18 @@ export default function Player() {
     samplesRef.current = [];
     setTick((t) => t + 1);
     const p = pages[i];
-    api(`/attempts/${id}/step`, { method: "POST", json: { step: p.kind } }).catch(() => {});
+    api(`/attempts/${id}/step`, { method: "POST", json: { step: p.kind, elapsed_seconds: clock ?? undefined } }).catch(() => {});
   };
 
   // ---------------------------------------------------------------- devices: microphone (+ camera preview)
   const getDevices = async () => {
     if (streamRef.current) return streamRef.current;
-    const wantCamera = st?.config.camera?.preview !== false;
+    if (cameraLeftOff() && !st?.config.camera?.required) cameraOffByUser.current = true;
+    const wantCamera = st?.config.camera?.preview !== false && !cameraOffByUser.current;
     let s: MediaStream;
     try {
       s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: wantCamera });
-      setCameraIssue("");
+      setCameraIssue(cameraOffByUser.current ? `You turned the camera off. ${CAMERA_OPTIONAL}` : "");
     } catch (e) {
       if (!wantCamera) throw e;
       setCameraIssue(cameraProblem(e));
@@ -273,8 +297,8 @@ export default function Player() {
    * and microphone on straight away, without a reload. Never while the segment is playing or being recorded. */
   const refreshDevices = async (manual = false) => {
     if ((!needsDevices && !manual) || submitted || phaseRef.current !== "idle") return;
-    if (cameraOffByUser.current && !manual) return;
-    cameraOffByUser.current = false;
+    if (manual) { cameraOffByUser.current = false; rememberCamera(false); }
+    else if (cameraOffByUser.current && streamRef.current) return;
     const current = streamRef.current;
     if (!current) { await requestDevices(); return; }
     const wantCamera = st?.config.camera?.preview !== false;
@@ -302,6 +326,7 @@ export default function Player() {
     const current = streamRef.current;
     if (!current) return;
     cameraOffByUser.current = true;
+    rememberCamera(true);
     current.getVideoTracks().forEach((t) => t.stop());
     const audioOnly = new MediaStream(current.getAudioTracks());
     streamRef.current = audioOnly;
@@ -567,6 +592,7 @@ export default function Player() {
 
   const exitTest = () => {
     setExitAsk(false);
+    saveClock();
     leave(() => {
       streamRef.current?.getTracks().forEach((t) => t.stop());
       router.push(st?.kind === "mock" ? "/mock-tests" : "/dialogues");
@@ -621,7 +647,7 @@ export default function Player() {
   const nextLocked = phase === "loading" || phase === "playing" || phase === "recording" || (phase === "uploading" && !error);
   const canStart = !!cur && !cur.skipped && phase === "idle" && (cur.attempts === 0 || canRepeat);
   const limit = (st.config.time_limit_minutes ?? 0) * 60;
-  const timer = clock === null ? "--:--:--" : hhmmss(limit > 0 ? limit - clock : clock);
+  const timer = clock === null ? "--:--:--" : limit > 0 && clock > limit ? `+${hhmmss(clock - limit)}` : hhmmss(limit > 0 ? limit - clock : clock);  // "+": over the time limit
 
   const cells: FooterCell[] = pages.map((_, i) => ({ state: i === idx ? "current" : i < idx || visited.has(i) ? "done" : "todo" }));
   // Page headings as the client asked (2026-12-16): Information 1, Information 2, Segment 1..n, End of Dialogue.
@@ -743,7 +769,7 @@ export default function Player() {
       </ExamModal>
 
       <ExamModal open={help} onClose={() => setHelp(false)} title="Help" actions={<ExamPill onClick={() => setHelp(false)}>Close</ExamPill>}>
-        <p>For help with any issues please contact <BrandName /> support.</p>
+        <p>For help with any issues please <a href={CONTACT_URL} target="_blank" rel="noreferrer" className="font-semibold underline">contact <BrandName /> support</a> (opens in a new tab).</p>
       </ExamModal>
         </>}>
 

@@ -28,6 +28,8 @@ export default function SegmentResultCard({ seg, recordingUrl, defaultOpen, acti
   const [open, setOpen] = useState(!!defaultOpen);
   // Not marked yet: "0 issues" would read as a perfect answer.
   const pending = !seg.skipped && ["Pending", "Processing"].includes(seg.scoring_status);
+  // Scoring stopped or its score is held: students see nothing of it until a teacher has looked.
+  const waiting = seg.scoring_status === "Failed" && !seg.skipped;
   const errors = seg.accuracy.filter((a) => a.result !== "Correct").length + seg.insertions.length + seg.language.length + seg.fluency.length;
   return (
     <Card className="overflow-hidden">
@@ -37,8 +39,9 @@ export default function SegmentResultCard({ seg, recordingUrl, defaultOpen, acti
         <span className="flex-1 truncate text-sm text-slate-500">{seg.skipped ? "Not answered" : ""}</span>
         {seg.needs_review && !seg.reviewed && <Badge tone="amber">Under review</Badge>}
         {seg.reviewed && <Badge tone="violet">Reviewed by a teacher</Badge>}
-        {pending ? <span className="text-xs text-slate-500">Scoring…</span> : <>
-          <span className="text-xs text-slate-500">{errors} issue{errors === 1 ? "" : "s"}</span>
+        {seg.invalid && <Badge tone="red">Invalid</Badge>}
+        {pending ? <span className="text-xs text-slate-500">Scoring…</span> : waiting ? <span className="text-xs text-amber-800">Waiting for a teacher</span> : <>
+          {!seg.invalid && <span className="text-xs text-slate-500">{errors} issue{errors === 1 ? "" : "s"}</span>}
           <span className={cx("w-12 text-right text-sm font-semibold tabular-nums", seg.deductions.total ? "text-rose-700" : "text-emerald-700")}>{fmtDed(seg.deductions.total)}</span>
         </>}
         <ChevronDown className={cx("size-4 text-slate-400 transition-transform", open && "rotate-180")} />
@@ -52,13 +55,16 @@ export default function SegmentResultCard({ seg, recordingUrl, defaultOpen, acti
                 <p dir="auto" className="mt-1 text-sm">{seg.source_transcript}</p></div>
             )}
             <div><div className="text-xs font-semibold uppercase tracking-wide text-slate-500">What we heard ({seg.target_language})</div>
-              <p dir="auto" className="mt-1 text-sm">{seg.skipped ? <i className="text-slate-500">You did not answer this segment.</i> : seg.transcript || <i className="text-slate-500">No speech was recognised.</i>}</p>
+              <p dir="auto" className="mt-1 text-sm">{seg.skipped ? <i className="text-slate-500">You did not answer this segment.</i> : seg.transcript || <i className="text-slate-500">{waiting ? "Shown once a teacher has checked it." : "No speech was recognised."}</i>}</p>
               {recordingUrl && seg.has_recording && <audio controls preload="none" src={recordingUrl} className="mt-2 h-9 w-full" controlsList="nodownload" />}
             </div>
           </div>
+          {seg.invalid && <div className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-900 ring-1 ring-rose-200">
+            <b>Invalid response.</b> <span dir="auto">{seg.invalid_reason}</span></div>}
           {seg.feedback && <p className="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">{seg.feedback}</p>}
-          {seg.scoring_status === "Failed" && <p className="flex items-center gap-2 text-sm text-amber-800"><AlertTriangle className="size-4" /> This segment could not be scored automatically. A teacher will review it.</p>}
+          {waiting && <p className="flex items-center gap-2 text-sm text-amber-800"><AlertTriangle className="size-4" /> This segment could not be scored automatically. A teacher will review it.</p>}
 
+          {(!waiting || actions) && <>
           <Section title="Accuracy and completeness" total={seg.deductions.accuracy}>
             {seg.accuracy.map((a) => (
               <Row key={a.id} label={`MU ${a.meaning_unit} · ${LABELS[a.result]}`} deduction={a.deduction}
@@ -96,6 +102,7 @@ export default function SegmentResultCard({ seg, recordingUrl, defaultOpen, acti
               </Row>
             ))}
           </Section>
+          </>}
         </div>
       )}
     </Card>

@@ -7,14 +7,14 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel
-from sqlalchemy import select
+from pydantic import BaseModel, Field
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db, utcnow
 from ..deps import CurrentUser, current_user, ensure_access, has_active_plan, is_locked
 from ..models import (AttemptStatus, ContentStatus, Dialogue, DialogueAttempt, Difficulty, MockTest, MockTestAttempt,
-                      RecordStatus, ScoringStatus, Topic)
+                      RecordStatus, Resource, ScoringStatus, Topic)
 from ..services import attempts as svc
 from ..services import languages, performance, protection, ratelimit
 from ..services import score_visibility as gate
@@ -87,7 +87,10 @@ def _my_attempts(db: Session, user_id) -> list[svc.AttemptRef]:
 
 @router.get("/topics")
 def topics(db: Session = Depends(get_db)):
-    rows = db.scalars(select(Topic).where(Topic.status == RecordStatus.ACTIVE).order_by(Topic.sort_order, Topic.name))
+    """Topics to filter by: only those with something to find (a dialogue or a resource that is not archived)."""
+    used = or_(*(select(m.id).where(m.topic_id == Topic.id, m.status != ContentStatus.ARCHIVED).exists()
+                 for m in (Dialogue, Resource)))
+    rows = db.scalars(select(Topic).where(Topic.status == RecordStatus.ACTIVE, used).order_by(Topic.sort_order, Topic.name))
     return [{"id": str(t.id), "name": t.name} for t in rows]
 
 
@@ -245,6 +248,22 @@ def attempt_state(attempt_id: uuid.UUID, cu: CurrentUser = Depends(current_user)
 
 class StepIn(BaseModel):
     step: str
+    elapsed_seconds: int | None = Field(default=None, ge=0)
+
+
+class ClockIn(BaseModel):
+    elapsed_seconds: int = Field(ge=0)
+
+
+@router.post("/attempts/{attempt_id}/clock")
+def save_clock(attempt_id: uuid.UUID, body: ClockIn, cu: CurrentUser = Depends(current_user),
+               db: Session = Depends(get_db)):
+    """The player reports its clock now and then, so the timer goes on from there after a break."""
+    ref = svc.resolve(db, attempt_id, cu.user)
+    svc.require_in_progress(ref)
+    ref.add_time(body.elapsed_seconds)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/attempts/{attempt_id}/step")
@@ -255,6 +274,7 @@ def save_step(attempt_id: uuid.UUID, body: StepIn, cu: CurrentUser = Depends(cur
     if body.step not in svc.STEPS:
         raise HTTPException(400, "Unknown step")
     ref.set_step(body.step)
+    ref.add_time(body.elapsed_seconds)
     db.commit()
     return {"ok": True}
 
@@ -382,7 +402,7 @@ class IntegrityIn(BaseModel):
 def integrity(attempt_id: uuid.UUID, body: IntegrityIn, cu: CurrentUser = Depends(current_user),
               db: Session = Depends(get_db)):
     ref = svc.resolve(db, attempt_id, cu.user)
-    if body.type not in ("tab_blur", "reload", "mic_denied", "audio_error"):
+    if body.type not in ("tab_blur", "reload", "mic_denied", "camera_unavailable", "audio_error"):
         raise HTTPException(400, "Unknown event")
     da = ref.dialogue_attempts[0]
     da.integrity_events = [*(da.integrity_events or []),

@@ -18,7 +18,7 @@ from ..services import attempts as svc
 from ..services import activity, enrolment, messages, teachers
 from ..services.results import attempt_results, segment_result
 from ..services.scoring import records
-from ..services.scoring.pipeline import finalize, rescore_segment
+from ..services.scoring.pipeline import HELD_PREFIX, finalize, rescore_segment
 from .student import _my_attempts, attempt_summary
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_staff)])
@@ -55,7 +55,7 @@ def students(q: str = "", status: SubscriptionStatus | Literal[""] = "",
     ids = [u.id for u in rows]
     stats = {uid: (n, avg, last) for uid, n, avg, last in db.execute(
         select(DialogueAttempt.user_id, func.count(), func.avg(DialogueAttempt.total_score),
-               func.max(DialogueAttempt.started_at)).where(DialogueAttempt.user_id.in_(ids))
+               func.max(func.coalesce(DialogueAttempt.submitted_at, DialogueAttempt.started_at))).where(DialogueAttempt.user_id.in_(ids))
         .group_by(DialogueAttempt.user_id))}
     out = []
     for u in rows:
@@ -144,7 +144,7 @@ def _attempt_id_for(sa: SegmentAttempt) -> uuid.UUID:
 
 def _review_reason(sa: SegmentAttempt) -> str:
     """Technical failures read plainly here; the exact error stays on the attempt page."""
-    if sa.scoring_status == ScoringStatus.FAILED:
+    if sa.scoring_status == ScoringStatus.FAILED and not sa.scoring_error.startswith(HELD_PREFIX):
         return "Scoring failed with a technical error. Open the attempt to re-score it or score it by hand."
     return sa.scoring_error
 
@@ -269,6 +269,27 @@ def add_item(sa_id: uuid.UUID, body: ManualItemIn, cu: CurrentUser = Depends(req
     records.add_review(db, sa, cu.id, body.criterion if body.criterion != "insertion" else "accuracy", None, 0, 0,
                        body.notes or f"Added {body.criterion} item: {body.explanation}")
     records.recalc_all(db, sa)
+    db.commit()
+    return segment_result(sa, admin=True)
+
+
+class InvalidIn(BaseModel):
+    invalid: bool
+    notes: str = Field(default="", max_length=2000)
+
+
+@router.post("/segment-attempts/{sa_id}/invalid")
+def set_invalid(sa_id: uuid.UUID, body: InvalidIn, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    """Tag an answer as invalid (indirect speech), or clear the tag the AI set. The marks follow from it."""
+    sa = _segment_or_404(db, sa_id, cu)
+    if not sa.audio_user:
+        raise HTTPException(409, "This segment was not answered")
+    before = sa.total_deduction
+    sa.invalid_reason = (sa.invalid_reason or records.INDIRECT_SPEECH_RULE) if body.invalid else ""
+    review = records.add_review(db, sa, cu.id, "invalid", None, before, before, body.notes.strip()
+                                or ("Marked invalid (indirect speech)" if body.invalid else "Invalid tag removed"))
+    records.recalc_all(db, sa)
+    review.revised_deduction = sa.total_deduction
     db.commit()
     return segment_result(sa, admin=True)
 

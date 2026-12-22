@@ -11,7 +11,7 @@ type AdminPlan = {
   id: string; key: string; name: string; tagline: string; description: string; features: string[];
   price_display: string; stripe_price_id: string; price_shown: string; contact_only: boolean; contact_email: string;
   cta_label: string; highlight: boolean; active: boolean; sort_order: number; buyable: boolean;
-  active_subscriptions: number; used: boolean;
+  active_subscriptions: number; used: boolean; access_days: number | null;
 };
 type PlansData = { plans: AdminPlan[]; stripe_configured: boolean; checkout_mode: string };
 type Draft = Omit<AdminPlan, "features"> & { features: string };
@@ -139,7 +139,7 @@ function PlanEditor({ plan, checkoutMode, stripeConfigured, onSaved, onDeleted }
 
   const original = toDraft(plan);
   const fields = ["name", "tagline", "description", "features", "price_display", "stripe_price_id", "contact_only",
-    "contact_email", "cta_label", "highlight", "active"] as const;
+    "contact_email", "cta_label", "highlight", "active", "access_days"] as const;
   const dirty = fields.some((k) => f[k] !== original[k]);
 
   const run = async (name: string, fn: () => Promise<{ plans: AdminPlan[] }>, done: string) => {
@@ -156,8 +156,11 @@ function PlanEditor({ plan, checkoutMode, stripeConfigured, onSaved, onDeleted }
   const save = () => run("save", () => api(`/admin/plans/${plan.id}`, { method: "PATCH", json: {
     ...Object.fromEntries(fields.map((k) => [k, f[k]])),
     features: f.features.split("\n").map((x) => x.trim()).filter(Boolean),
+    access_days: f.access_days ?? 0,
   } }), "Plan saved. The pricing pages show it within a minute.");
 
+  // A plan sold for a number of days is paid once; the others follow the server's STRIPE_CHECKOUT_MODE.
+  const recurring = !f.access_days && checkoutMode === "subscription";
   const sellsOnline = !f.contact_only && !!f.stripe_price_id.trim();
   const area = `${inputClass} h-auto py-2`;
 
@@ -211,26 +214,34 @@ function PlanEditor({ plan, checkoutMode, stripeConfigured, onSaved, onDeleted }
             &quot;Contact us&quot; only
           </label>
         </div>
+        {!f.contact_only && (
+          <div className="max-w-xs">
+            <Field label="Days of access (one-off payment)" type="number" min={1} max={3650} value={f.access_days ?? ""} placeholder="e.g. 30 or 90"
+              onChange={(e) => { set("access_days", e.target.value ? Math.max(1, Math.floor(Number(e.target.value))) : null); setPriceCheck(""); }}
+              hint={f.access_days ? `Students pay once and have access for ${f.access_days} days from the payment. Nothing renews.`
+                : checkoutMode === "subscription" ? "Empty: a subscription that renews until it is cancelled." : "Empty: paid once, with no end date."} />
+          </div>
+        )}
         {!f.contact_only ? (
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Field label="Stripe price ID" value={f.stripe_price_id} maxLength={100} placeholder="price_1AbC..."
                 onChange={(e) => { set("stripe_price_id", e.target.value.trim()); setPriceCheck(""); }}
-                hint={<>In Stripe: Product catalogue → the product → the price → copy its ID. Checkout charges this price ({checkoutMode === "subscription" ? "a recurring price" : "a one-off price"}).</>} />
-              {stripeConfigured && plan.stripe_price_id && f.stripe_price_id === plan.stripe_price_id && (
+                hint={<>In Stripe: Product catalogue → the product → the price → copy its ID. Checkout charges this price ({recurring ? "it must be a recurring price" : "it must be a one-off price"}).</>} />
+              {stripeConfigured && plan.stripe_price_id && f.stripe_price_id === plan.stripe_price_id && f.access_days === plan.access_days && (
                 <Button size="sm" variant="secondary" className="mt-2" loading={busy === "check"} onClick={async () => {
                   setBusy("check"); setPriceCheck(""); setError("");
                   try {
-                    const r = await api<{ amount: string; active: boolean; matches_checkout_mode: boolean }>(`/admin/plans/${plan.id}/check-price`, { method: "POST" });
+                    const r = await api<{ amount: string; active: boolean; matches_checkout_mode: boolean; expected: string }>(`/admin/plans/${plan.id}/check-price`, { method: "POST" });
                     setPriceCheck([`Stripe charges ${r.amount}.`, !r.active && "This price is archived in Stripe.",
-                      !r.matches_checkout_mode && `Checkout is set to ${checkoutMode === "subscription" ? "recurring subscriptions" : "one-off payments"}, but this price is ${checkoutMode === "subscription" ? "one-off" : "recurring"}.`]
+                      !r.matches_checkout_mode && `This plan needs a ${r.expected} price, but this one is ${r.expected === "recurring" ? "one-off" : "recurring"}: students could not pay.`]
                       .filter(Boolean).join(" "));
                   } catch (e) { setError((e as Error).message); } finally { setBusy(""); }
                 }}><CheckCircle2 className="size-4" /> Check price in Stripe</Button>
               )}
               {priceCheck && <p className="mt-2 text-sm text-slate-700">{priceCheck}</p>}
             </div>
-            <Field label="Price shown on the site" value={f.price_display} maxLength={60} placeholder={plan.price_shown || "$99 AUD / month"}
+            <Field label="Price shown on the site" value={f.price_display} maxLength={60} placeholder={plan.price_shown || (f.access_days ? `$59 AUD for ${f.access_days} days` : "$99 AUD / month")}
               onChange={(e) => set("price_display", e.target.value)}
               hint="Leave empty to show the Stripe price automatically. If you type one, keep it the same as the Stripe price." />
           </div>

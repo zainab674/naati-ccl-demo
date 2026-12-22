@@ -7,7 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import Language, LanguageType, RecordStatus, SiteContent
+from ..models import SiteContent
+from ..services.languages import active_lotes, offered_languages
 from ..settings import BASE_DIR
 
 router = APIRouter(prefix="/api/public", tags=["public"])
@@ -28,10 +29,10 @@ def get_content(db: Session, key: str):
 
 
 @router.get("/languages")
-def languages(db: Session = Depends(get_db)):
-    """Community languages (LOTEs) a student can choose; each is paired with English."""
-    rows = db.scalars(select(Language).where(Language.language_type == LanguageType.LOTE,
-                                             Language.status == RecordStatus.ACTIVE).order_by(Language.name))
+def languages(offered: bool = False, keep: str = "", db: Session = Depends(get_db)):
+    """Community languages (LOTEs), each paired with English. Staff screens list all of them; offered=true gives those
+    a student can choose, i.e. with published dialogues. keep = the student's own language, listed in any case."""
+    rows = offered_languages(db, keep) if offered else active_lotes(db)
     return [{"code": lang.code, "name": lang.name, "native_name": lang.native_name} for lang in rows]
 
 
@@ -39,4 +40,9 @@ def languages(db: Session = Depends(get_db)):
 def content(key: str, db: Session = Depends(get_db)):
     if key not in CONTENT_KEYS:
         raise HTTPException(404, "Not found")
-    return {"key": key, "value": get_content(db, key)}
+    value = get_content(db, key)
+    if "{languages}" in json.dumps(value):  # copy that names the languages on offer (FAQ) follows the real list
+        names = [lang.name for lang in offered_languages(db)]
+        text = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
+        value = json.loads(json.dumps(value).replace("{languages}", json.dumps(text)[1:-1]))
+    return {"key": key, "value": value}

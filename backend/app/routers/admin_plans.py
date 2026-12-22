@@ -6,10 +6,10 @@ import uuid
 import stripe
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..db import get_db
+from ..db import get_db, utcnow
 from ..deps import CurrentUser, require_admin
 from ..models import Course, Dialogue, MockTest, Payment, Plan, Resource, Subscription, User
 from ..seed import PLANS_SETTING
@@ -32,14 +32,16 @@ def _usage(db: Session, plan_id) -> int:
 
 def plan_admin_dict(db: Session, p: Plan) -> dict:
     active_subs = db.scalar(select(func.count()).select_from(Subscription).where(
-        Subscription.plan_id == p.id, Subscription.status.in_(["active", "trialing", "past_due"]))) or 0
+        Subscription.plan_id == p.id, or_(Subscription.status.in_(["active", "trialing", "past_due"]),
+                                          and_(Subscription.source == billing.ONE_OFF, Subscription.status == "paid",
+                                               Subscription.current_period_end > utcnow())))) or 0
     return {
         "id": str(p.id), "key": p.key, "name": p.name, "tagline": p.tagline, "description": p.description,
         "features": p.features or [], "price_display": p.price_display, "stripe_price_id": p.stripe_price_id,
         "price_shown": billing.price_display(p), "contact_only": p.contact_only, "contact_email": p.contact_email,
         "cta_label": p.cta_label, "highlight": p.highlight, "active": p.active, "sort_order": p.sort_order,
         "buyable": not p.contact_only and bool(p.stripe_price_id), "active_subscriptions": active_subs,
-        "used": _usage(db, p.id) > 0,
+        "used": _usage(db, p.id) > 0, "access_days": p.access_days,
     }
 
 
@@ -70,6 +72,8 @@ class PlanIn(BaseModel):
     cta_label: str | None = Field(default=None, max_length=60)
     highlight: bool | None = None
     active: bool | None = None
+    # Days of access one payment buys; 0 = no fixed length (a recurring subscription).
+    access_days: int | None = Field(default=None, ge=0, le=3650)
 
 
 class PlanCreate(PlanIn):
@@ -88,6 +92,8 @@ def _apply(db: Session, p: Plan, body: PlanIn) -> None:
         raise HTTPException(400, "A Stripe price ID looks like price_1AbC... (copy it from the product in Stripe)")
     if data.get("contact_email") and "@" not in data["contact_email"]:
         raise HTTPException(400, "Contact email is not an email address")
+    if data.get("access_days") is not None:
+        p.access_days = data.pop("access_days") or None
     for k, v in data.items():
         if v is not None:  # None = not sent
             setattr(p, k, v)
@@ -173,7 +179,8 @@ def check_price(plan_id: uuid.UUID, db: Session = Depends(get_db)):
     interval = price.recurring.interval if getattr(price, "recurring", None) else None
     return {"amount": billing.format_amount(price.unit_amount, price.currency, interval),
             "recurring": bool(interval), "active": bool(price.active),
-            "matches_checkout_mode": bool(interval) == (get_settings().stripe_checkout_mode == "subscription")}
+            "expected": "recurring" if billing.checkout_mode(p) == "subscription" else "one-off",
+            "matches_checkout_mode": bool(interval) == (billing.checkout_mode(p) == "subscription")}
 
 
 # ------------------------------------------------------------------ what a plan unlocks

@@ -38,16 +38,23 @@ def segment_result(sa: SegmentAttempt, admin: bool = False) -> dict:
                 "timestamp_seconds": r.timestamp_seconds, "duration_seconds": r.duration_seconds,
                 "detection_method": r.detection_method.value}
                for r in sorted(sa.fluency_errors, key=lambda r: (r.timestamp_seconds is None, r.timestamp_seconds or 0))]
+    # Students see nothing of a segment that waits for a teacher: what the AI made of it may be wrong.
+    held = sa.scoring_status == ScoringStatus.FAILED and not admin
+    if held:
+        accuracy, insertions, language, fluency = [], [], [], []
     out = {
         "segment_attempt_id": str(sa.id), "number": sa.segment_number, "direction": sa.segment.direction.value,
         "source_language": sa.segment.source_language.name, "target_language": sa.segment.target_language.name,
         "source_transcript": sa.segment.transcript if show_source else None,
         "answered": bool(sa.audio_user), "skipped": sa.skipped, "has_recording": bool(sa.audio_user),
-        "transcript": sa.transcript_user, "stt_provider": sa.stt_provider, "feedback": sa.ai_feedback,
+        "transcript": "" if held else sa.transcript_user, "stt_provider": sa.stt_provider,
+        "feedback": "" if held else sa.ai_feedback,
+        "invalid": bool(sa.invalid_reason) and not held, "invalid_reason": "" if held else sa.invalid_reason,
         "scoring_status": sa.scoring_status.value, "needs_review": sa.needs_review, "reviewed": sa.reviewed_by_admin,
         "play_count": sa.play_count,
-        "deductions": {"accuracy": sa.accuracy_completeness_deduction, "language": sa.language_quality_deduction,
-                       "fluency": sa.fluency_deduction, "total": sa.total_deduction},
+        "deductions": {"accuracy": 0 if held else sa.accuracy_completeness_deduction,
+                       "language": 0 if held else sa.language_quality_deduction,
+                       "fluency": 0 if held else sa.fluency_deduction, "total": 0 if held else sa.total_deduction},
         "accuracy": accuracy, "insertions": insertions, "language": language, "fluency": fluency,
     }
     if admin:
@@ -115,8 +122,9 @@ def attempt_results(db: Session, ref: AttemptRef, admin: bool = False) -> dict:
         "reasons": reasons, "submitted_at": submitted.isoformat() if submitted else None,
         "pass_rules": {"pass_total": cfg["pass_total"], "pass_min_per_dialogue": cfg["pass_min_per_dialogue"],
                        "dialogue_max": cfg["dialogue_max"], "total_max": cfg["total_max"]},
-        # Reference lines for this attempt's score: per-dialogue markers, added up over a mock test's dialogues.
-        "thresholds": {"pass": cfg["pass_total"] if ref.mock else markers()["pass"],
+        # Reference lines for this attempt's score: the real pass mark (63/90, or 29/45 for one dialogue) and the
+        # dashboard's "safe" marker, added up over a mock test's dialogues.
+        "thresholds": {"pass": cfg["pass_total"] if ref.mock else das[0].passing_score,
                        "safe": round(markers()["safe"] * len(das), 2)},
         "demo_scoring": "mock" in providers or "mock" in eval_providers,
         "deductions": {"accuracy": round(sum(d.accuracy_completeness_deduction for d in das), 2),

@@ -120,11 +120,11 @@ def test_join_link_signup_and_join_while_signed_in(client, db):
 
 def test_teacher_courses_are_theirs_and_shown_only_to_their_students(client, db):
     ann, bob = _teacher(db, "ann@example.com"), _teacher(db, "bob@example.com")
-    r = ann.post("/api/admin/courses", json={"key": "ann-class", "title": "Ann's class", "status": "Published",
-                                             "is_free": True})
+    r = ann.post("/api/admin/courses", json={"key": "ann-class", "title": "Ann's class", "is_free": True})
     assert r.status_code == 201 and r.json()["owner"]["name"] == "Tess Teacher"
     cid = r.json()["id"]
     lesson = ann.post(f"/api/admin/courses/{cid}/lessons", json={"title": "Week 1", "status": "Published"}).json()
+    assert ann.patch(f"/api/admin/courses/{cid}", json={"status": "Published"}).status_code == 200
     ann.post(f"/api/admin/courses/{cid}/chapters", json={"title": "Part 1"})
 
     # Ann lists only her own courses; Bob cannot open or change them.
@@ -140,7 +140,9 @@ def test_teacher_courses_are_theirs_and_shown_only_to_their_students(client, db)
     login(admin, "admin@example.com", "admin-pass-123")
     assert "ann-class" in [c["key"] for c in admin.get("/api/admin/courses").json()]
     admin_course = admin.post("/api/admin/courses", json={"key": "everyone", "title": "For everyone",
-                                                          "status": "Published", "is_free": True}).json()
+                                                          "is_free": True}).json()
+    admin.post(f"/api/admin/courses/{admin_course['id']}/lessons", json={"title": "L", "status": "Published"})
+    assert admin.patch(f"/api/admin/courses/{admin_course['id']}", json={"status": "Published"}).status_code == 200
     assert admin_course["owner"] is None
 
     code = ann.get("/api/admin/join-link").json()["code"]

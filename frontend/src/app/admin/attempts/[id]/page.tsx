@@ -112,6 +112,10 @@ function AdminSegmentTools({ seg, onAction, onRuns }: { seg: SegmentResult; onAc
       <button onClick={() => setAdding(!adding)} className="text-brand-600 hover:underline">Add an error</button>
       {!seg.reviewed && <button onClick={() => onAction(`/admin/segment-attempts/${seg.segment_attempt_id}/reviewed`, { notes: "Reviewed" }, "Marked as reviewed.")} className="text-brand-600 hover:underline">Mark reviewed</button>}
       {seg.answered && <button onClick={() => { if (confirm("Re-run STT and AI evaluation for this segment? Current AI results are replaced.")) onAction(`/admin/segment-attempts/${seg.segment_attempt_id}/rescore`, {}, "Re-scoring queued."); }} className="text-brand-600 hover:underline">Re-score</button>}
+      {seg.answered && <button title="Indirect speech (&quot;he says he is worried&quot;) makes the whole answer invalid: every Meaning Unit is lost"
+        onClick={() => { if (confirm(seg.invalid ? "Remove the Invalid tag? The errors found below count again." : "Tag this answer as invalid because it is in indirect speech? Every Meaning Unit is then deducted, and the student sees why."))
+          onAction(`/admin/segment-attempts/${seg.segment_attempt_id}/invalid`, { invalid: !seg.invalid }, seg.invalid ? "Invalid tag removed; totals recalculated." : "Marked as invalid; totals recalculated."); }}
+        className="text-brand-600 hover:underline">{seg.invalid ? "Remove Invalid tag" : "Mark invalid"}</button>}
       {seg.reviews && seg.reviews.length > 0 && <span>{seg.reviews.length} review note{seg.reviews.length > 1 ? "s" : ""}: {seg.reviews.map((r) => r.notes).join(" · ")}</span>}
       {adding && (
         <div className="mt-2 grid w-full gap-2 rounded-lg bg-white p-3 ring-1 ring-slate-200 sm:grid-cols-5">

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.db import utcnow
 from app.main import app
-from app.models import AttemptStatus, Dialogue, DialogueAttempt, Difficulty, Topic
+from app.models import AttemptResult, AttemptStatus, Dialogue, DialogueAttempt, Difficulty, Topic
 from sqlalchemy import select
 
 from .conftest import signup
@@ -15,9 +15,10 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
 
 
 def _course(admin, key="c1", lessons=2):
-    c = admin.post("/api/admin/courses", json={"key": key, "title": "Course", "status": "Published", "is_free": True}).json()
+    c = admin.post("/api/admin/courses", json={"key": key, "title": "Course", "is_free": True}).json()
     ids = [admin.post(f"/api/admin/courses/{c['id']}/lessons", json={"title": f"L{i}", "status": "Published"}).json()["id"]
            for i in range(lessons)]
+    assert admin.patch(f"/api/admin/courses/{c['id']}", json={"status": "Published"}).status_code == 200
     return c["id"], ids
 
 
@@ -65,6 +66,7 @@ def test_start_and_resume_go_to_the_first_unfinished_lesson(admin_client):
 
 def _attempt(db, user_id, d, score, days_ago):
     db.add(DialogueAttempt(user_id=user_id, dialogue_id=d.id, language_pair_id=d.language_pair_id, total_score=score,
+                           result=AttemptResult.PASS if score >= 29 else AttemptResult.FAIL,
                            status=AttemptStatus.COMPLETED, started_at=utcnow() - timedelta(days=days_ago)))
 
 
@@ -87,8 +89,8 @@ def test_dashboard_performance_per_topic_and_difficulty(client, db):
     assert perf["focus"] == [row] and perf["markers"] == {"conditional": 29, "pass": 31.5, "safe": 35}
     assert dash["recent"][0]["outcome"] == "other"
 
-    # The per-dialogue pass line for the "Passed" tab is the marker, not the 29 minimum.
-    _attempt(db, me["id"], d, 32, 0)
+    # One dialogue is passed from 29 out of 45 (client bug list, 2026-12-22), not from the chart's 31.5 marker.
+    _attempt(db, me["id"], d, 29, 0)
     db.commit()
     assert client.get("/api/dashboard").json()["recent"][0]["outcome"] == "passed"
 

@@ -3,7 +3,7 @@ compared with the markers in ccl.yaml. Everything here is arithmetic on scores t
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import AttemptResult, AttemptStatus, Difficulty, RecordStatus, Topic
+from ..models import AttemptResult, AttemptStatus, ContentStatus, Dialogue, Difficulty, RecordStatus, Topic
 from ..settings import ccl_config
 from . import score_visibility as gate
 
@@ -22,9 +22,7 @@ def outcome(summary: dict) -> str | None:
     """Which Recent Attempts tab a finished, visible attempt is listed under: "passed" or "other"."""
     if summary["total_score"] is None or summary["status"] == AttemptStatus.IN_PROGRESS.value:
         return None
-    if summary["kind"] == "mock":
-        return "passed" if summary["result"] == AttemptResult.PASS.value else "other"
-    return "passed" if summary["total_score"] >= markers()["pass"] else "other"
+    return "passed" if summary["result"] == AttemptResult.PASS.value else "other"
 
 
 def _message(last_mock_passed: bool | None, difficult: float | None, has_scores: bool) -> dict:
@@ -55,8 +53,12 @@ def summary(db: Session, refs: list, staff: bool, last_n: int | None) -> dict:
     practice = [da for da in attempts if da.mock_test_attempt_id is None]
 
     rows = db.scalars(select(Topic).where(Topic.status == RecordStatus.ACTIVE).order_by(Topic.sort_order, Topic.name))
+    in_use = set(db.scalars(select(Dialogue.topic_id).where(Dialogue.status != ContentStatus.ARCHIVED).distinct()))
+    in_use |= {da.dialogue.topic_id for da in practice}
     categories = []
     for t in rows:
+        if t.id not in in_use:
+            continue
         scores = [da.total_score for da in practice if da.dialogue.topic_id == t.id][:last_n]
         categories.append({"topic": t.name, "average": _mean(scores), "count": len(scores)})
     scored = [c for c in categories if c["average"] is not None]

@@ -83,6 +83,10 @@ function MockTest() {
 
   const rows = mode === "dialogue" ? dialogues?.map(fromDialogue) : mocks?.map(fromMock);
 
+  // Only blame the filters when one is set: before launch, or in a new language, there is simply nothing published yet.
+  const emptyText = mode === "full" ? "Mock tests in this language are coming soon."
+    : topic || difficulty ? "No activities match these filters." : "Practice dialogues in this language are coming soon.";
+
   return (
     <>
       <PageHeader title="Mock Test" subtitle="Choose a practice mode and an activity to work on."
@@ -123,7 +127,7 @@ function MockTest() {
             </select></label>
         </div>}
         {error && <div className="mt-4"><ErrorNote>{error}</ErrorNote></div>}
-        {!rows ? !error && <Spinner /> : rows.length === 0 ? <p className="mt-5 rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">{mode === "dialogue" ? "No activities match these filters." : "No mock tests in this language yet."}</p> : (
+        {!rows ? !error && <Spinner /> : rows.length === 0 ? <p className="mt-5 rounded-lg bg-slate-50 p-8 text-center text-sm text-slate-500">{emptyText}</p> : (
           <div className="mt-5 space-y-3">
             {rows.map((a) => <ActivityRow key={a.id} a={a} starting={starting === a.id} onStart={() => start(a)} />)}
           </div>
