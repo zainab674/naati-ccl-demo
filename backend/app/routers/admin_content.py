@@ -19,7 +19,7 @@ from ..services import languages, media_ingest
 from ..services.imports.common import valid_url
 from ..services.plan_access import set_plan_keys
 from ..services.storage import delete_after_commit, get_storage
-from ..settings import ccl_config, scoring_config
+from ..settings import scoring_config
 
 log = logging.getLogger("admin_content")
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
