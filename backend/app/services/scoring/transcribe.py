@@ -56,6 +56,17 @@ def transcribe_segment(db: Session, sa: SegmentAttempt, work_dir: Path | None = 
             else:
                 if not stt_language.wrong_script(retry.text, target):
                     t, script_note["script_mismatch"] = retry, False
+            backup = getattr(provider, "backup", None)
+            if script_note["script_mismatch"] and backup is not None:
+                # The main provider cannot write this language's script: ask the backup provider before giving up.
+                script_note["backup"] = backup.name
+                try:
+                    other = backup.transcribe(flac, hint)
+                except STTError as e:
+                    script_note["backup_error"] = str(e)[:300]
+                else:
+                    if other.text.strip() and not stt_language.wrong_script(other.text, target):
+                        t, script_note["script_mismatch"] = other, False
     except STTError as e:
         run.status, run.error_message, run.completed_at = RunStatus.FAILED, str(e)[:2000], utcnow()
         db.commit()
@@ -69,6 +80,7 @@ def transcribe_segment(db: Session, sa: SegmentAttempt, work_dir: Path | None = 
         run.processed_result["script_check"] = script_note
     sa.transcript_user, sa.stt_words, sa.stt_provider, sa.stt_model = t.text, t.words, t.provider, t.model
     db.commit()
+    t.wrong_script = script_note["first_try_script"] if script_note and script_note["script_mismatch"] else None
     return t, flac
 
 

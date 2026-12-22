@@ -45,6 +45,7 @@ class AIItem:
     quote_ok: bool = True
     confidence: float | None = None
     source: str = "evaluator"  # evaluator | timing
+    charged: bool = True  # False: the same mistake is already charged on another Meaning Unit
 
 
 @dataclass
@@ -129,7 +130,7 @@ def score_recording(db, ds: Dataset, recording_id: str) -> AIRecording:
             s, e = locate(m.student_interpretation, t.words)
             items.append(AIItem(m.result, m.meaning_unit, s, e, m.student_interpretation,
                                 quote_in_transcript(m.student_interpretation, t.text) or m.result == "omission",
-                                m.confidence))
+                                m.confidence, charged=m.same_mistake_as is None))
     for kind, rows, attr in (("insertion", ev.insertions, "student_text"), (None, ev.language_quality, "student_text"),
                              (None, ev.fluency, "transcript_excerpt")):
         for x in rows:
@@ -143,15 +144,20 @@ def score_recording(db, ds: Dataset, recording_id: str) -> AIRecording:
         if typ == "pause":
             pauses.append((ev_t.start, ev_t.start + ev_t.duration))
     weights = {m.meaning_unit_number: m.weight for m in seg.meaning_units if m.active}
-    totals, _ = engine.segment_totals([engine_item(i.type, weights.get(i.mu_no, 1.0)) for i in items], cfg)
+    invalid = ev.indirect_speech.detected and cfg.get("indirect_speech_invalidates_segment", True)
+    if invalid:
+        engine_items = [engine.Item("accuracy", "Omission", w) for w in weights.values()]
+    else:
+        engine_items = [engine_item(i.type, weights.get(i.mu_no, 1.0), i.charged) for i in items]
+    totals, _ = engine.segment_totals(engine_items, cfg)
     return AIRecording(recording_id, t.text, timing.speech_start, pauses, items,
                        {"accuracy": totals.accuracy, "language": totals.language, "fluency": totals.fluency},
                        mu_count=len(weights))
 
 
-def engine_item(error_type: str, weight: float = 1.0) -> engine.Item:
+def engine_item(error_type: str, weight: float = 1.0, charged: bool = True) -> engine.Item:
     criterion, value = ENGINE_TYPE[error_type]
-    return engine.Item(criterion, value, weight if criterion == "accuracy" else 1.0)
+    return engine.Item(criterion, value, weight if criterion == "accuracy" else 1.0, charged=charged)
 
 
 def run(db, ds: Dataset, recording_ids: list[str], refresh: bool = False) -> tuple[str, dict, dict[str, AIRecording]]:

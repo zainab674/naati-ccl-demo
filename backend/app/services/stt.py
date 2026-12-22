@@ -29,6 +29,7 @@ class Transcript:
     model: str = ""
     raw: dict = field(default_factory=dict)
     fallback_reason: str | None = None               # set when the backup provider answered instead of the main one
+    wrong_script: str | None = None                  # the script it came out in, when no try gave the language's own
 
 
 def normalise_audio(src: Path, dest: Path) -> Path:

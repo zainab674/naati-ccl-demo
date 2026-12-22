@@ -22,6 +22,7 @@ class MockTestAttempt(IdMixin, Base):
     result: Mapped[AttemptResult | None] = mapped_column(enum_col(AttemptResult), nullable=True)
     # Where the student is in the player (info1 | info2 | segment | summary) so a reload resumes in place.
     current_step: Mapped[str] = mapped_column(String(20), default="info1")
+    active_seconds: Mapped[int] = mapped_column(default=0, server_default="0")  # time spent in the player
     started_at: Mapped[datetime | None] = mapped_column(nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(nullable=True)
@@ -60,6 +61,7 @@ class DialogueAttempt(IdMixin, Base):
     attempt_number: Mapped[int] = mapped_column(default=1)
     dialogue_version: Mapped[int] = mapped_column(default=1)
     overall_feedback: Mapped[str] = mapped_column(Text, default="")
+    active_seconds: Mapped[int] = mapped_column(default=0, server_default="0")  # time spent in the player (practice)
     started_at: Mapped[datetime | None] = mapped_column(nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(nullable=True)
@@ -101,6 +103,8 @@ class SegmentAttempt(IdMixin, Base):
     scoring_status: Mapped[ScoringStatus] = mapped_column(enum_col(ScoringStatus), default=ScoringStatus.PENDING)
     scoring_error: Mapped[str] = mapped_column(Text, default="")
     scoring_confidence: Mapped[float | None] = mapped_column(nullable=True)
+    # Not empty = an invalid response (indirect speech): the explanation for the student. Counts as nothing transferred.
+    invalid_reason: Mapped[str] = mapped_column(Text, default="", server_default="")
     needs_review: Mapped[bool] = mapped_column(default=False)
     reviewed_by_admin: Mapped[bool] = mapped_column(default=False)
     submitted_at: Mapped[datetime | None] = mapped_column(nullable=True)

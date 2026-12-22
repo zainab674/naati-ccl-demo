@@ -21,6 +21,7 @@ class Item:
     type: str                     # enum value, e.g. "Omission", "Grammar", "Pause"
     weight: float = 1.0           # Meaning Unit weight (accuracy only)
     override: float | None = None  # admin-revised deduction
+    charged: bool = True          # False: the same mistake is already charged on another Meaning Unit
 
 
 @dataclass
@@ -69,7 +70,7 @@ def item_deduction(item: Item, cfg: dict) -> ItemResult:
     p = cfg["penalties"]
     if item.criterion == "accuracy":
         key = ACCURACY_KEYS.get(item.type)
-        if key is None:
+        if key is None or not item.charged:
             value = 0.0
         else:
             value = float(p["accuracy_completeness"][key])
@@ -92,8 +93,16 @@ def item_deduction(item: Item, cfg: dict) -> ItemResult:
     return result
 
 
-def segment_totals(items: list[Item], cfg: dict) -> tuple[Totals, list[ItemResult]]:
-    results = [item_deduction(i, cfg) for i in items]
+def _invalid_deduction(item: Item, cfg: dict) -> ItemResult:
+    """An invalid response (indirect speech) counts as nothing transferred: every Meaning Unit costs an omission,
+    whatever the student said, and nothing else is charged on top."""
+    if item.criterion == "accuracy" and item.type != "Insertion":
+        return item_deduction(Item("accuracy", "Omission", item.weight, item.override), cfg)
+    return ItemResult(0.0 if item.override is None else round(max(0.0, float(item.override)), 2))
+
+
+def segment_totals(items: list[Item], cfg: dict, invalid: bool = False) -> tuple[Totals, list[ItemResult]]:
+    results = [_invalid_deduction(i, cfg) if invalid else item_deduction(i, cfg) for i in items]
     t = Totals()
     for item, r in zip(items, results, strict=True):
         setattr(t, item.criterion, round(getattr(t, item.criterion) + r.deduction, 2))

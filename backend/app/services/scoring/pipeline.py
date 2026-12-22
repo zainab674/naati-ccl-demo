@@ -31,6 +31,10 @@ class NonRetryable(RuntimeError):
     pass
 
 
+# scoring_error of a segment whose score waits for a teacher (not a technical failure).
+HELD_PREFIX = "Score held: "
+
+
 def _markers(db: Session, sa: SegmentAttempt) -> tuple[list[str], LanguageScoringConfig | None]:
     cfg = db.scalar(select(LanguageScoringConfig).where(
         LanguageScoringConfig.language_id == sa.target_language_id, LanguageScoringConfig.active))
@@ -40,12 +44,13 @@ def _markers(db: Session, sa: SegmentAttempt) -> tuple[list[str], LanguageScorin
     return markers, cfg
 
 
-def score_one(db: Session, sa: SegmentAttempt) -> None:
+def score_one(db: Session, sa: SegmentAttempt) -> str:
+    """Returns why the score must wait for a teacher ("" = it counts)."""
     cfg = scoring_config()
     review = cfg["review"]
     if not sa.audio_user:
         records.store_unanswered(db, sa)
-        return
+        return ""
     work = get_settings().scratch_dir / f"score-{sa.id.hex[:12]}-{uuid.uuid4().hex[:6]}"
     try:
         transcript, flac = transcribe_segment(db, sa, work)
@@ -55,7 +60,7 @@ def score_one(db: Session, sa: SegmentAttempt) -> None:
             records.store_unanswered(db, sa)
             sa.ai_feedback = "No speech was detected in your recording, so every meaning unit counts as omitted."
             sa.needs_review = True  # could be a microphone problem: a teacher should check
-            return
+            return ""
 
         llm = get_llm()
         run = AIScoringRun(segment_attempt_id=sa.id, source_language_id=sa.source_language_id,
@@ -86,9 +91,15 @@ def score_one(db: Session, sa: SegmentAttempt) -> None:
             reasons.append("poor transcript")
         if outcome.quote_problems:
             reasons.append("quotes not found in transcript")
+        if sa.invalid_reason:
+            reasons.append("invalid response (indirect speech)")
         if reasons:
             sa.needs_review = True
             sa.scoring_error = "Flagged for review: " + ", ".join(reasons)
+        if transcript.wrong_script:
+            return (f"{HELD_PREFIX}the transcript came out in {transcript.wrong_script} script, not the language's own. "
+                    "Listen to the recording, then re-score it, or correct the items below and mark it reviewed.")
+        return ""
     finally:
         cleanup(work)
 
@@ -107,7 +118,7 @@ def score_segment_job(payload: dict) -> None:
         sa.scoring_status, sa.scoring_error = ScoringStatus.PROCESSING, ""
         db.commit()
         try:
-            score_one(db, sa)
+            held = score_one(db, sa)
         except (LLMError, STTError) as e:
             db.rollback()
             if not e.retryable:
@@ -116,7 +127,11 @@ def score_segment_job(payload: dict) -> None:
                 return
             raise
         records.recalc_segment(db, sa)
-        sa.scoring_status = ScoringStatus.COMPLETED
+        if held:
+            # The errors found are kept as a starting point for the teacher, but nothing is published from them.
+            sa.scoring_status, sa.scoring_error, sa.needs_review = ScoringStatus.FAILED, held, True
+        else:
+            sa.scoring_status = ScoringStatus.COMPLETED
         db.commit()
     finalize(sa_id)
 

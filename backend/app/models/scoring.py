@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import JSON, ForeignKey, String, Text
+from sqlalchemy import true as sa_true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base, IdMixin
@@ -33,6 +34,8 @@ class AccuracyCompletenessEvaluation(IdMixin, Base):
     confidence: Mapped[float | None] = mapped_column(nullable=True)
     # Meaning Unit weight at scoring time: later edits to the MU must not change scores already given.
     weight: Mapped[float] = mapped_column(default=1)
+    # False: the same mistake is already charged on another Meaning Unit, so this one costs nothing.
+    charged: Mapped[bool] = mapped_column(default=True, server_default=sa_true())
     detection_method: Mapped[DetectionMethod] = mapped_column(enum_col(DetectionMethod), default=DetectionMethod.AI)
 
 
@@ -104,7 +107,7 @@ class AdminReview(IdMixin, Base):
     segment_attempt_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("segment_attempts.id", ondelete="CASCADE"), index=True)
     reviewed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
-    target_type: Mapped[str] = mapped_column(String(30), default="segment")  # accuracy | language | fluency | segment
+    target_type: Mapped[str] = mapped_column(String(30), default="segment")  # accuracy | language | fluency | segment | invalid
     target_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
     original_deduction: Mapped[float] = mapped_column(default=0)
     revised_deduction: Mapped[float] = mapped_column(default=0)

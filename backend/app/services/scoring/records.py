@@ -24,11 +24,16 @@ MU_RESULTS = {"correct": AccuracyResult.CORRECT, "omission": AccuracyResult.OMIS
               "distortion": AccuracyResult.DISTORTION}
 
 
+INDIRECT_SPEECH_RULE = ("This answer is in indirect speech. In the CCL test you speak as the speaker, in the first person "
+                        "(direct speech: \"I am worried\"), not about them (indirect speech: \"He says he is worried\").")
+
+
 def clear_results(db: Session, sa: SegmentAttempt) -> None:
     """Remove machine-produced results before (re)scoring. Items a teacher added by hand are kept."""
     for model in (AccuracyCompletenessEvaluation, LanguageQualityError, FluencyError):
         db.execute(delete(model).where(model.segment_attempt_id == sa.id,
                                        model.detection_method != DetectionMethod.MANUAL))
+    sa.invalid_reason = ""
     db.expire(sa, ["accuracy_evaluations", "language_quality_errors", "fluency_errors"])
 
 
@@ -56,11 +61,14 @@ def store_evaluation(db: Session, sa: SegmentAttempt, outcome: EvaluationOutcome
     target_lang = sa.target_language_id
     for item in ev.meaning_units:
         mu = mus[item.meaning_unit]
+        explanation = item.explanation
+        if item.same_mistake_as is not None:
+            explanation = f"{explanation} Same mistake as MU {item.same_mistake_as}, so it is counted once.".strip()
         db.add(AccuracyCompletenessEvaluation(
             segment_attempt_id=sa.id, evaluation_type=EvaluationType.MEANING_UNIT, meaning_unit_id=mu.id,
             result=MU_RESULTS[item.result], source_meaning=mu.meaning, student_meaning=item.student_interpretation,
-            explanation=item.explanation, suggested_version=item.suggested_version, confidence=item.confidence,
-            weight=mu.weight))
+            explanation=explanation, suggested_version=item.suggested_version, confidence=item.confidence,
+            weight=mu.weight, charged=item.same_mistake_as is None))
     for ins in ev.insertions:
         db.add(AccuracyCompletenessEvaluation(
             segment_attempt_id=sa.id, evaluation_type=EvaluationType.INSERTION, result=AccuracyResult.INSERTION,
@@ -83,6 +91,10 @@ def store_evaluation(db: Session, sa: SegmentAttempt, outcome: EvaluationOutcome
             segment_attempt_id=sa.id, language_id=target_lang, error_type=FL_TYPES[e.type],
             timestamp_seconds=e.start, duration_seconds=e.duration, explanation=e.explanation, confidence=1.0,
             detection_method=DetectionMethod.AUDIO_ANALYSIS))
+    speech = ev.indirect_speech
+    if speech.detected and cfg.get("indirect_speech_invalidates_segment", True):
+        quote = f' You said: "{speech.quote.strip()}".' if speech.quote.strip() else ""
+        sa.invalid_reason = f"{INDIRECT_SPEECH_RULE}{quote} {speech.explanation.strip()}".strip()
     sa.ai_feedback = ev.overall_feedback
     sa.scoring_confidence = ev.confidence
     sa.timing = {**(sa.timing or {}), "analysis": timing.as_dict()}
@@ -106,14 +118,14 @@ def recalc_segment(db: Session, sa: SegmentAttempt) -> engine.Totals:
     items: list[engine.Item] = []
     for r in sa.accuracy_evaluations:
         rows.append(r)
-        items.append(engine.Item("accuracy", r.result.value, r.weight, overrides.get(r.id)))
+        items.append(engine.Item("accuracy", r.result.value, r.weight, overrides.get(r.id), r.charged))
     for r in sa.language_quality_errors:
         rows.append(r)
         items.append(engine.Item("language", r.error_type.value, override=overrides.get(r.id)))
     for r in sa.fluency_errors:
         rows.append(r)
         items.append(engine.Item("fluency", r.error_type.value, override=overrides.get(r.id)))
-    totals, results = engine.segment_totals(items, cfg)
+    totals, results = engine.segment_totals(items, cfg, invalid=bool(sa.invalid_reason))
     pending_review = False
     for row, res in zip(rows, results, strict=True):
         row.deduction = res.deduction

@@ -96,7 +96,7 @@ def test_prompt_asks_for_idioms_and_meaning_based_suggestions(db):
     assert out.evaluation.idioms[0].natural_rendering == "masama ang pakiramdam"
     system = llm.prompts[0][0]
     assert "Idioms and fixed expressions" in system and "never a literal translation" in system
-    assert evaluator.PROMPT_VERSION == "evaluate_segment_v2"
+    assert evaluator.PROMPT_VERSION == "evaluate_segment_v3"
     # An answer without the (optional) idioms list is still accepted on the first try.
     llm = ScriptedLLM(good())
     assert evaluator.evaluate(seg, "sa Martes alas-diyes", [], None, llm=llm).evaluation.idioms == []

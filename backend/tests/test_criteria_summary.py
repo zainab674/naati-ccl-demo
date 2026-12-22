@@ -1,6 +1,7 @@
 """Per-criterion summaries on the results page: band from marks lost, tip from the most frequent error."""
 from types import SimpleNamespace as NS
 
+from app.models import ScoringStatus
 from app.services.criteria_summary import criteria_summary
 
 
@@ -8,8 +9,14 @@ def _err(kind: str, deduction: float = 1.0, field: str = "error_type"):
     return NS(**{field: NS(value=kind), "deduction": deduction})
 
 
+def _seg(answered=True, **kw):
+    return NS(**{"accuracy_evaluations": [], "language_quality_errors": [], "fluency_errors": [], "invalid_reason": "",
+                 "scoring_status": ScoringStatus.COMPLETED, "audio_user": "a.webm" if answered else "",
+                 "transcript_user": "hello" if answered else "", **kw})
+
+
 def _dialogue(acc=0.0, lang=0.0, flu=0.0, repeats=0, accuracy=(), language=(), fluency=()):
-    seg = NS(accuracy_evaluations=list(accuracy), language_quality_errors=list(language), fluency_errors=list(fluency))
+    seg = _seg(accuracy_evaluations=list(accuracy), language_quality_errors=list(language), fluency_errors=list(fluency))
     return NS(accuracy_completeness_deduction=acc, language_quality_deduction=lang, fluency_deduction=flu,
               total_repeats=repeats, segment_attempts=[seg])
 
@@ -39,3 +46,14 @@ def test_mock_test_bands_average_over_dialogues():
     s = criteria_summary([_dialogue(acc=4, repeats=1), _dialogue(acc=0, repeats=0)])
     assert s["accuracy"]["band"] == "good"  # 4 marks over two dialogues is 2 per dialogue
     assert s["repeats"]["text"].startswith("1 repeat request,") and "within the free allowance" in s["repeats"]["text"]
+
+
+def test_too_few_answers_to_judge_language_and_fluency():
+    """Client bug list, item 8: "smooth and clear" was shown with 9 of 14 segments unanswered."""
+    d = _dialogue()
+    d.segment_attempts = [_seg() for _ in range(5)] + [_seg(answered=False) for _ in range(9)]
+    s = criteria_summary([d])
+    assert s["fluency"]["band"] == s["language"]["band"] == "not_enough"
+    assert "5" in s["fluency"]["text"] and "14" in s["fluency"]["text"] and "smooth" not in s["fluency"]["text"].lower()
+    d.segment_attempts = [_seg() for _ in range(7)] + [_seg(answered=False) for _ in range(7)]
+    assert criteria_summary([d])["fluency"]["band"] == "strong"

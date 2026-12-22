@@ -1,6 +1,6 @@
 # Scoring rules: docs/SCORING_BRIEF.md (Benchmark Education). The AI only identifies and classifies errors;
 # code applies these numbers. Changing a value here changes scoring without touching the AI prompt.
-version: 1
+version: 2
 
 # ---------------------------------------------------------------- totals and pass rules
 dialogue_max: 45              # default Dialogue.maximum_score
@@ -22,8 +22,7 @@ penalties:
     register: 0.5
     sentence_structure: 0.5
     pronunciation: 0.5
-  # The Scoring Brief says -0.5 per fluency occurrence; the client's "MVP Scope" page says -0.2. 0.5 follows the
-  # brief until Benchmark confirms (BUILD_PLAN open questions). To use -0.2, set these four values to 0.2.
+  # 0.5 confirmed by Benchmark's teacher on 2026-12-22 (the "MVP Scope" page had said 0.2).
   fluency:                    # per occurrence
     pause: 0.5
     start_delay: 0.5
@@ -47,6 +46,14 @@ accuracy_normalisation:
 
 # Pronunciation is judged from audio, not the transcript. MVP: flag for admin review, do not deduct.
 pronunciation_auto_deduct: false
+
+# One mistake is charged once (client, 2026-12-22): a wrong word that affects several Meaning Units costs the first one
+# only, and wording charged as a distortion is not charged again as an insertion or a language error.
+charge_same_mistake_once: true
+
+# Indirect speech ("he says he is worried" for "I am worried") makes the whole answer invalid (teacher, 2026-12-22):
+# every Meaning Unit counts as an omission and nothing else is charged. A teacher can clear the tag on the attempt page.
+indirect_speech_invalidates_segment: true
 
 # Segment not answered (skipped, empty or silent recording): every Meaning Unit counts as an omission.
 unanswered_counts_all_meaning_units_omitted: true

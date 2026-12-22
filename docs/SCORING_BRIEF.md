@@ -47,6 +47,16 @@ Mostly from audio and timing, not the transcript.
 - **Self-correction**: false starts, restarting a phrase, rewinding, correcting what was said
   ("The appointment is on Monday, sorry, Tuesday at ten").
 
+## Teacher's answers (2026-12-22, client bug list)
+- One mark per affected Meaning Unit and 0.5 per language error: follow this brief.
+- Self-corrections stay at 0.5 each; every fluency error is 0.5 (this replaces the "MVP Scope" page's 0.2).
+- A pause counts from 3 seconds. The first segment repeat is free, each further one costs 1 mark.
+- One mistake is charged once: a synonym, a connecting word or a contraction is not an error, and one wrong word is not
+  charged again on other Meaning Units, as an insertion or as a language error (`charge_same_mistake_once`).
+- **Indirect speech** ("he says he is worried" for "I am worried") is an invalid response: the segment is tagged
+  "Invalid" with an explanation of direct and indirect speech, and every Meaning Unit counts as an omission
+  (`indirect_speech_invalidates_segment`). A teacher can set or clear the tag.
+
 ## Summary table
 | Criterion | Error type | Penalty |
 |---|---|---|

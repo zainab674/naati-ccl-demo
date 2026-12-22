@@ -9,7 +9,12 @@ bands:
   good: 2
   fair: 5
 
+# With fewer than this share of the segments answered there is too little speech to judge Language Quality and Fluency,
+# so those two say so instead of "smooth and clear" (client, 2026-12-22).
+min_answered_share: 0.5
+
 accuracy:
+  invalid_tip: "{count} answer{s} invalid because of indirect speech: speak as the speaker (\"I am worried\"), not about them (\"He says he is worried\")."
   strong: "You transferred all the key information accurately and completely."
   good: "You transferred most of the key information accurately."
   fair: "Several pieces of information were not transferred accurately."
@@ -21,6 +26,7 @@ accuracy:
   strong_tip: "Keep up this level of precision."
 
 language:
+  not_enough: "There was not enough speech to judge your language quality: you answered {answered} of {total} segments. Answer every segment, even if you are unsure."
   strong: "Your responses were natural and grammatically accurate."
   good: "Your responses were generally natural and grammatically accurate."
   fair: "Your responses were understandable but had a number of language errors."
@@ -34,6 +40,7 @@ language:
   strong_tip: "Keep using precise word choices and appropriate expressions."
 
 fluency:
+  not_enough: "There was not enough speech to judge your fluency: you answered {answered} of {total} segments. Answer every segment, even if you are unsure."
   strong: "Your delivery was smooth and clear."
   good: "Your delivery was generally smooth and clear, with occasional hesitation."
   fair: "Your delivery was interrupted by several pauses or hesitations."

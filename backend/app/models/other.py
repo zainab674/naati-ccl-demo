@@ -109,6 +109,8 @@ class Plan(IdMixin, Base):
     contact_only: Mapped[bool] = mapped_column(default=False)        # Coaching: "Contact us" until booking exists
     active: Mapped[bool] = mapped_column(default=True)
     sort_order: Mapped[int] = mapped_column(default=0)
+    # One-off plans: days of access one payment buys (e.g. 30 or 90). None = a recurring Stripe subscription.
+    access_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Plan card on the pricing pages, edited in Admin > Plans and pricing (empty = the site_content.json text).
     tagline: Mapped[str] = mapped_column(String(200), default="", server_default="")
     cta_label: Mapped[str] = mapped_column(String(60), default="", server_default="")      # button text
@@ -126,7 +128,8 @@ class Subscription(IdMixin, Base):
     current_period_end: Mapped[datetime | None] = mapped_column(nullable=True)
     cancel_at_period_end: Mapped[bool] = mapped_column(default=False)
     last_event_at: Mapped[datetime | None] = mapped_column(nullable=True)  # newest Stripe event applied
-    # "stripe", or "manual" for access granted by a teacher (status: active / trialing / revoked; period end = end date)
+    # "stripe" (subscription), "one_off" (one payment for a number of days; status "paid"), or "manual" for access
+    # granted by a teacher (status: active / trialing / revoked). Period end = end date.
     source: Mapped[str] = mapped_column(String(20), default="stripe", server_default="stripe")
     granted_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     note: Mapped[str] = mapped_column(Text, default="", server_default="")
