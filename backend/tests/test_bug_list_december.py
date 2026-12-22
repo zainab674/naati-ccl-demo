@@ -68,6 +68,19 @@ def test_a_fact_added_inside_a_long_distorted_quote_is_still_charged():
     assert [i.student_text for i in ev.insertions] == ["my brother is a doctor"]  # "a bit" is part of the distortion
 
 
+def test_a_wrong_word_inside_a_distorted_phrase_is_not_charged_as_a_language_error():
+    ev = charge_once(_ev([_mu(1, said="mahuhang nunal sa braso"), _mu(2, "correct", said="he go home")],
+                         language=[("mahuhang", "mahabang"), ("ang mahuhang nunal sa braso", "x"), ("he go", "he goes")]))
+    assert [e.student_text for e in ev.language_quality] == ["he go"]  # its phrase was not marked wrong
+
+
+def test_a_separate_language_error_around_or_in_a_long_distorted_quote_is_still_charged():
+    said = "i am a bit worried about the mole on my arm and my brother is a doctor in sydney"
+    ev = charge_once(_ev([_mu(1, said=said), _mu(2, said="tuesday")],
+                         language=[("my brother is a doctor", "x"), ("he go there on tuesday", "he goes there")]))
+    assert len(ev.language_quality) == 2
+
+
 def test_one_misheard_word_costs_one_mark_across_meaning_units():
     ev = charge_once(_ev([_mu(1, said="Skills"), _mu(2, said="Skills", same_mistake_as=1),
                           _mu(3, said="Skills", same_mistake_as=1), _mu(4, said="", same_mistake_as=9),

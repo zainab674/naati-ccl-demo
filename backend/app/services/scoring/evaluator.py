@@ -182,6 +182,11 @@ def charge_once(ev: Evaluation) -> Evaluation:
         n = len(t.split())
         return bool(t) and any(f" {t} " in f" {q} " and (n <= 2 or 2 * n >= len(q.split())) for q in distorted)
 
+    def around_distortion(text: str) -> bool:
+        # The distorted wording quoted with a word or so around it ("the mahuhang mole" for "mahuhang").
+        t = _norm(text)
+        return any(f" {q} " in f" {t} " and 2 * len(q.split()) >= len(t.split()) for q in distorted)
+
     insertions, seen = [], set()
     for i in ev.insertions:
         key = _norm(i.student_text)
@@ -192,8 +197,10 @@ def charge_once(ev: Evaluation) -> Evaluation:
     language, seen_lq = [], set()
     for e in ev.language_quality:
         key = _norm(e.student_text)
-        # Only the exact same wording: a real grammar slip inside a longer distorted phrase is a separate mistake.
-        if key and (key in distorted or key in seen or (key, e.error) in seen_lq):
+        # A wrong word in a phrase that already lost its mark costs nothing more (decided 2026-12-22; the teacher may still change it).
+        if inside_distortion(e.student_text) or around_distortion(e.student_text):
+            continue
+        if key and (key in seen or (key, e.error) in seen_lq):
             continue
         if _only_contraction(e.student_text, e.suggested_version):
             continue
