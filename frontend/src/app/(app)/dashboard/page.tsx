@@ -10,7 +10,7 @@ import AttemptRow from "@/components/AttemptRow";
 import OnboardingTour, { type TourStep } from "@/components/OnboardingTour";
 import { Card, cx, ErrorNote, LinkButton, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { courseAction, type Dashboard, type Performance, type TopicAverage } from "@/lib/student";
+import { type Dashboard, type Performance, type TopicAverage } from "@/lib/student";
 
 const TOUR: TourStep[] = [
   { title: "Welcome to NAATI CCL Prep", body: "A quick tour of where everything is. It takes under a minute, and you can open it again any time from the Take the tour link on your dashboard." },
@@ -59,10 +59,9 @@ export default function DashboardPage() {
 
 function QuickActions({ d, onTour }: { d: Dashboard; onTour: () => void }) {
   const weakest = d.scores_shown ? d.performance.focus[0]?.topic : undefined;
-  const course = d.recommended_course ? courseAction(d.recommended_course) : null;
   const cards = [
     { tour: "courses", icon: BookOpen, title: "Continue a Course", text: "Build your skills with step-by-step lessons and practical tips.",
-      label: "Go to Courses", href: course?.href ?? "/courses" },
+      label: "Go to Courses", href: "/courses" },
     { tour: "dialogue", icon: Headphones, title: "Practise a Dialogue", text: "Sharpen your interpreting skills with AI-scored practice dialogues.",
       label: "Practise Dialogue", href: `/mock-tests?mode=dialogue${weakest ? `&topic=${encodeURIComponent(weakest)}` : ""}` },
     { tour: "mock", icon: ClipboardList, title: "Take a Mock Test", text: "Experience a full CCL test and get a detailed performance report.",

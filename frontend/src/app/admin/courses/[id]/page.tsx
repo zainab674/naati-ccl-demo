@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
+import CourseReviews from "@/components/CourseReviews";
 import HtmlEditor from "@/components/HtmlEditor";
 import ImageField from "@/components/ImageField";
 import { AccessBadges, AccessPicker } from "@/components/AccessPicker";
@@ -229,6 +230,7 @@ export default function CourseEditor() {
         {lesson ? <LessonEditor key={lesson.id} lesson={lesson} chapters={c.chapters} onSaved={() => load()} onDirty={setLessonDirty}
           onDeleted={(x) => { setSelected(null); apply(x); setMsg({ ok: "Lesson deleted." }); }} /> : <Card className="p-6 text-sm text-slate-500">Select a lesson to edit it.</Card>}
       </div>
+      <CourseReviews courseId={id} />
     </>
   );
 }

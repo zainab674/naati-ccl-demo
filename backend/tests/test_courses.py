@@ -1,5 +1,6 @@
 from app.models import ContentStatus
 
+from .conftest import login
 from .factories import make_course
 from .test_player import activate
 
@@ -36,3 +37,24 @@ def test_archived_lessons_hidden(student_client, db):
     detail = student_client.get(f"/api/courses/{c.id}").json()
     assert len(detail["lessons"]) == 1
     assert student_client.get(f"/api/lessons/{c.lessons[1].id}").status_code == 404
+
+
+def test_course_rating_and_review(student_client, db):
+    c = make_course(db, lessons=2, free_lessons=1)
+    locked = make_course(db, key="paid", lessons=1, free_lessons=0)
+    url = f"/api/courses/{c.id}/review"
+    assert student_client.get(url).json() == {"rating": None, "review": ""}
+    for bad in ({}, {"rating": 0}, {"rating": 11}, {"rating": 5, "review": "x" * 2001}):
+        assert student_client.put(url, json=bad).status_code == 422
+    assert student_client.put(url, json={"rating": 7}).json() == {"rating": 7, "review": ""}
+    r = student_client.put(url, json={"rating": 9, "review": "  Clear lessons  "})  # replaces the first one
+    assert r.json() == student_client.get(url).json() == {"rating": 9, "review": "Clear lessons"}
+    assert student_client.put(f"/api/courses/{locked.id}/review", json={"rating": 1}).status_code == 403
+    assert student_client.get(f"/api/admin/courses/{c.id}/reviews").status_code == 403
+
+    login(student_client, "admin@example.com", "admin-pass-123")
+    seen = student_client.get(f"/api/admin/courses/{c.id}/reviews").json()
+    assert (seen["count"], seen["average"]) == (1, 9.0)
+    assert (seen["reviews"][0]["email"], seen["reviews"][0]["review"]) == ("student@example.com", "Clear lessons")
+    assert student_client.get(f"/api/admin/courses/{locked.id}/reviews").json() == {"count": 0, "average": None, "reviews": []}
+    assert student_client.delete(f"/api/admin/courses/{c.id}").status_code == 204  # its reviews go with it

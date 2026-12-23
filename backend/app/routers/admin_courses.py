@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
 from ..deps import CurrentUser, require_staff
-from ..models import ContentStatus, Course, CourseChapter, Lesson, LessonLink, Plan
+from ..models import ContentStatus, Course, CourseChapter, CourseReview, Lesson, LessonLink, Plan
 from ..seed import COURSES_SETTING, LAUNCH_COURSES
 from ..services import courses as outline_svc
 from ..services import content_images, lesson_links, platform, teachers
@@ -84,6 +84,17 @@ def list_courses(cu: CurrentUser = Depends(require_staff), db: Session = Depends
 @router.get("/courses/{course_id}")
 def get_course(course_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
     return course_dict(_course(db, course_id, cu), lessons=True)
+
+
+@router.get("/courses/{course_id}/reviews")
+def course_reviews(course_id: uuid.UUID, cu: CurrentUser = Depends(require_staff), db: Session = Depends(get_db)):
+    """What students rated the course, latest first."""
+    _course(db, course_id, cu)
+    rows = db.scalars(select(CourseReview).where(CourseReview.course_id == course_id)
+                      .options(selectinload(CourseReview.user)).order_by(CourseReview.updated_at.desc())).all()
+    return {"count": len(rows), "average": round(sum(r.rating for r in rows) / len(rows), 1) if rows else None,
+            "reviews": [{"id": str(r.id), "student": r.user.full_name, "email": r.user.email, "rating": r.rating,
+                         "review": r.review, "updated_at": r.updated_at.isoformat()} for r in rows]}
 
 
 class CourseIn(BaseModel):

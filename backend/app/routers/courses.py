@@ -2,12 +2,14 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from ..db import get_db
+from ..db import get_db, utcnow
 from ..deps import CurrentUser, current_user, ensure_access, is_locked
-from ..models import ContentStatus, Course, Lesson, LessonLink, LessonProgress
+from ..models import ContentStatus, Course, CourseReview, Lesson, LessonLink, LessonProgress
 from ..services import courses as outline_svc
 from ..services import activity, content_images, languages, lesson_links, teachers
 from ..services.plan_access import PlanNames, lesson_plans
@@ -112,6 +114,36 @@ def course(course_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Se
                           "lessons": [item(x) for x in g.lessons]}
                          for g in groups],
             "lessons": [item(x) for g in groups for x in g.lessons]}
+
+
+class ReviewIn(BaseModel):
+    rating: int = Field(ge=1, le=10)
+    review: str = Field(default="", max_length=2000)
+
+
+def _review(db: Session, course_id: uuid.UUID, user_id: uuid.UUID) -> dict:
+    r = db.scalar(select(CourseReview).where(CourseReview.course_id == course_id, CourseReview.user_id == user_id))
+    return {"rating": r.rating if r else None, "review": r.review if r else ""}
+
+
+@router.get("/courses/{course_id}/review")
+def my_review(course_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: Session = Depends(get_db)):
+    _course_or_404(db, course_id, cu)
+    return _review(db, course_id, cu.id)
+
+
+@router.put("/courses/{course_id}/review")
+def save_review(course_id: uuid.UUID, body: ReviewIn, cu: CurrentUser = Depends(current_user),
+                db: Session = Depends(get_db)):
+    """The student's rating of the course; sending it again replaces it. Only for a course they can open a lesson of."""
+    c = _course_or_404(db, course_id, cu)
+    if all(_locked(cu.user, c, x) for x in _visible_lessons(c)):
+        raise HTTPException(403, "You can rate a course once you have access to it")
+    values = {"rating": body.rating, "review": body.review.strip(), "updated_at": utcnow()}
+    db.execute(insert(CourseReview).values(id=uuid.uuid4(), course_id=c.id, user_id=cu.id, created_at=utcnow(), **values)
+               .on_conflict_do_update(index_elements=["course_id", "user_id"], set_=values))
+    db.commit()
+    return _review(db, course_id, cu.id)
 
 
 @router.get("/courses/{course_id}/image")

@@ -96,6 +96,18 @@ class LessonProgress(IdMixin, Base):
     completed_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
+class CourseReview(IdMixin, Base):
+    """A student's rating (1 to 10) and optional review of a course. One per student and course; they can change it."""
+    __tablename__ = "course_reviews"
+    __table_args__ = (UniqueConstraint("course_id", "user_id"),)
+    course_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    rating: Mapped[int] = mapped_column(Integer)
+    review: Mapped[str] = mapped_column(Text, default="")
+
+    user = relationship("User")
+
+
 # ------------------------------------------------------------------ plans and payments
 
 class Plan(IdMixin, Base):

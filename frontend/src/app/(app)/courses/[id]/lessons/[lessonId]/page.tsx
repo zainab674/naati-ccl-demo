@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import CourseOutline, { type CourseOutlineData } from "@/components/CourseOutline";
+import { LessonHtml } from "@/components/CourseRating";
 import { Button, Card, cx, ErrorNote, Spinner } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { fileSize } from "@/lib/resources";
@@ -119,7 +120,7 @@ export default function LessonPage() {
           <h1 className="mt-1 text-xl font-semibold tracking-tight">{l.title}</h1>
           {l.duration_minutes && <div className="mt-1 text-xs text-slate-500">{formatDuration(l.duration_minutes)}</div>}
           {/* html_content and notes_html are sanitised by the server (allow-list) when they are saved */}
-          {l.html_content && <div className="lesson-html mt-4 text-slate-700" dangerouslySetInnerHTML={{ __html: l.html_content }} />}
+          <LessonHtml key={l.id} html={l.html_content} courseId={l.course_id} last={!l.next} />
           {l.notes_html && (
             <div className="mt-6 rounded-xl bg-slate-50 p-5 ring-1 ring-slate-200">
               <h2 className="font-semibold">Notes</h2>

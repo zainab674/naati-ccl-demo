@@ -6,6 +6,7 @@ from .other import (  # noqa: F401
                     Announcement,
                     Course,
                     CourseChapter,
+                    CourseReview,
                     EmailLog,
                     ImportJob,
                     Job,
