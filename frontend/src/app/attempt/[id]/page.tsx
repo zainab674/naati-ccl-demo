@@ -43,7 +43,7 @@ type State = {
     show_timer: boolean; time_limit_minutes: number;
     max_repeats_per_dialogue: number | null; free_repeats_per_dialogue: number; repeat_penalty: number;
     response_window_seconds: number | null; safety_stop_seconds: number; chime_seconds: number; chime_gap_seconds: number; intro_gap_seconds: number;
-    camera: { preview?: boolean; required?: boolean; example_record_seconds?: number };
+    camera: { preview?: boolean; required?: boolean; example_record_seconds?: number | null };
     information_1: string; information_1_practice: string; information_2: string; max_upload_mb: number;
   };
   dialogues: Dlg[];
@@ -114,6 +114,7 @@ export default function Player() {
   const [asking, setAsking] = useState(false);
   // Information 2 example segment
   const [example, setExample] = useState<{ attempts: number; blob: Blob | null; heard: boolean; playing: boolean }>({ attempts: 0, blob: null, heard: false, playing: false });
+  const [exampleSeconds, setExampleSeconds] = useState(0);  // length of the example clip, once known
   const exampleAudio = useRef<HTMLAudioElement | null>(null);
   const [volume, setVolume] = useState(1);
   const [clock, setClock] = useState<number | null>(null);  // seconds spent in the player, from the server at load, then ticking here
@@ -432,11 +433,18 @@ export default function Player() {
     rec.start();
     startMeter(s);
     setPhase("recording");
-    startTimer(st?.config.camera?.example_record_seconds ?? 10, () => rec.state !== "inactive" && rec.stop());
+    startTimer(st?.config.camera?.example_record_seconds ?? st?.config.safety_stop_seconds ?? 600, () => rec.state !== "inactive" && rec.stop());
   };
 
   /** The spoken example clip (ends with the chime), with the playhead moving across its waveform. Falls back to a
    * short test tone if the clip cannot play. */
+  useEffect(() => {
+    const a = new Audio(EXAMPLE_AUDIO);
+    a.preload = "metadata";
+    a.onloadedmetadata = () => setExampleSeconds(a.duration);
+    return () => { a.onloadedmetadata = null; };
+  }, []);
+
   const playExample = () => new Promise<void>((resolve) => {
     const a = new Audio(EXAMPLE_AUDIO);
     exampleClip.current = a;
@@ -670,6 +678,7 @@ export default function Player() {
   // Listening, answering or saving the answer. If saving failed the student may move on (or press Retry saving).
   const nextLocked = phase === "loading" || phase === "playing" || phase === "recording" || (phase === "uploading" && !error);
   const canStart = !!cur && !cur.skipped && phase === "idle" && (cur.attempts === 0 || canRepeat);
+  const exampleLimit = st.config.camera?.example_record_seconds;  // the same, on the example segment
   const answerLimit = st.config.response_window_seconds;  // null: no time limit on an answer
   const limit = (st.config.time_limit_minutes ?? 0) * 60;
   const timer = clock === null ? "--:--:--" : limit > 0 && clock > limit ? `+${hhmmss(clock - limit)}` : hhmmss(limit > 0 ? limit - clock : clock);  // "+": over the time limit
@@ -837,8 +846,8 @@ export default function Player() {
             right={(
               <MediaPanel stream={stream} cameraIssue={cameraIssue} onCameraRetry={stream ? () => refreshDevices(true) : undefined} onCameraOff={turnCameraOff}
                 recording={phase === "recording"} progress={progress} waveform={[{ src: EXAMPLE_WAVEFORM, share: 1 }]} volume={volume} onVolume={setVolume}
-                samplesRef={samplesRef} capacity={(st.config.camera?.example_record_seconds ?? 10) * 1000 / SAMPLE_MS} tick={tick}
-                timeLabel={phase === "recording" ? `${mmss(elapsed)} / ${mmss(st.config.camera?.example_record_seconds ?? 10)}` : mmss(st.config.camera?.example_record_seconds ?? 10)}>
+                samplesRef={samplesRef} capacity={((exampleLimit ?? WAVE_SECONDS) * 1000) / SAMPLE_MS} tick={tick}
+                timeLabel={phase === "recording" ? `${mmss(elapsed)}${exampleLimit ? ` / ${mmss(exampleLimit)}` : ""}` : mmss(exampleSeconds)}>
                 <span className="mr-2 text-[13px]" style={{ color: XC.muted }}>Attempts: {example.attempts}</span>
                 <RoundBtn onClick={examplePlay} disabled={!example.blob || phase !== "idle" || example.playing} label="Play"><PlayIcon /></RoundBtn>
                 <RoundBtn onClick={exampleStop} disabled={!example.playing} label="Stop"><StopIcon /></RoundBtn>

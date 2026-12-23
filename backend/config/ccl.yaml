@@ -25,7 +25,7 @@ segment:
 camera:
   preview: true
   required: false
-  example_record_seconds: 10  # Information 2 example segment: longest test recording
+  example_record_seconds: null  # Information 2 example segment: null = no time limit (client, 2026-12-23), as for answers
 
 recording:
   max_upload_mb: 15
