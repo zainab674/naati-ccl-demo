@@ -397,9 +397,10 @@ export function WebcamBox({ stream, recording, issue, onRetry, onTurnOff }: {
 /**
  * Source audio row: speaker icon over a vertical volume slider, then the waveform with the red end marker and a moving
  * playhead. The waveform is drawn from one or more images side by side (introduction + segment), each as wide as its
- * share of the total playing time, so it reads as one recording. A part without an image is a flat line.
+ * share of the total playing time, so it reads as one recording. A part without an image is a flat line; a blank part is
+ * silence, left empty.
  */
-export type WavePart = { src: string | null; share: number };
+export type WavePart = { src?: string | null; blank?: true; share: number };
 export function SourceWave({ parts, progress, volume, onVolume }: { parts: WavePart[]; progress: number; volume: number; onVolume: (v: number) => void }) {
   return (
     <div>
@@ -412,8 +413,8 @@ export function SourceWave({ parts, progress, volume, onVolume }: { parts: WaveP
         <div className="relative flex-1 overflow-hidden" style={{ background: v("panel") }}>
           <div className="flex size-full">
             {parts.map((p, i) => (
-              <div key={p.src ?? i} className="flex h-full items-center" style={{ width: `${p.share * 100}%` }}>
-                {p.src
+              <div key={i} className="flex h-full items-center" style={{ width: `${p.share * 100}%` }}>
+                {p.blank ? null : p.src
                   // eslint-disable-next-line @next/next/no-img-element -- protected image from the API, not next/image
                   ? <img src={p.src} alt="" draggable={false} className="size-full object-fill opacity-40 grayscale" />
                   : <div className="h-px w-full" style={{ background: v("wave") }} />}
@@ -509,7 +510,7 @@ export function RowIcon({ info }: { info?: boolean }) {
 }
 
 /** Exam colours as CSS variables, for pages that style themselves (var(--x-accent) etc.). */
-export const XC = { accent: v("accent"), muted: v("muted"), heading: v("heading"), text: v("text"), bg: v("bg"), hover: v("hover"), border: v("border") };
+export const XC = { accent: v("accent"), onAccent: v("on-accent"), muted: v("muted"), heading: v("heading"), text: v("text"), bg: v("bg"), hover: v("hover"), border: v("border") };
 
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 export const hhmmss = (s: number) => {

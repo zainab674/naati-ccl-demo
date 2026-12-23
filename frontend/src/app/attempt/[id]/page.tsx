@@ -42,7 +42,7 @@ type State = {
   config: {
     time_limit_minutes: number;
     max_repeats_per_dialogue: number | null; free_repeats_per_dialogue: number; repeat_penalty: number;
-    response_window_seconds: number; chime_seconds: number;
+    response_window_seconds: number; chime_seconds: number; chime_gap_seconds: number; intro_gap_seconds: number;
     camera: { preview?: boolean; required?: boolean; example_record_seconds?: number };
     information_1: string; information_1_practice: string; information_2: string; max_upload_mb: number;
   };
@@ -56,6 +56,7 @@ const BRAND = "var(--color-brand-600)";
 // Example segment on the equipment check: spoken sentence + chime (built by backend/scripts/make_example_segment.py).
 const EXAMPLE_AUDIO = "/exam/example-segment.mp3";
 const EXAMPLE_WAVEFORM = "/exam/example-waveform.png";
+const CHIME_WAVEFORM = "/exam/chime-waveform.svg";  // the two tones of the chime, taller than to scale so it can be seen
 
 /** Shown whenever the camera is off or unavailable (client, 2026-12-16). */
 const CAMERA_OPTIONAL = "You can continue without a camera. In the real NAATI CCL test a camera may be required, so check it works before your test day.";
@@ -125,6 +126,7 @@ export default function Player() {
   const hlsRef = useRef<Hls | null>(null);
   // Segment 1 of a dialogue with an introduction: the intro plays first, then this segment URL.
   const afterIntro = useRef<string | null>(null);
+  const introGapRef = useRef<ReturnType<typeof setInterval> | null>(null);  // running during the pause between the two
   const streamRef = useRef<MediaStream | null>(null);
   const recRef = useRef<MediaRecorder | null>(null);
   const uploaderRef = useRef<ChunkUploader | null>(null);
@@ -196,6 +198,7 @@ export default function Player() {
     return () => {
       hlsRef.current?.destroy();
       streamRef.current?.getTracks().forEach((t) => t.stop());
+      if (introGapRef.current) clearInterval(introGapRef.current);
       if (timerRef.current) clearInterval(timerRef.current);
       if (meterRef.current) clearInterval(meterRef.current);
       ctxRef.current?.close().catch(() => {});
@@ -220,8 +223,15 @@ export default function Player() {
   const curDlg = st && page?.kind === "segment" ? st.dialogues[page.d] : null;
   // How much of the source timeline the introduction takes (0 when the segment has none).
   const introSeconds = cur?.intro?.duration_seconds ?? 0;
-  const sourceSeconds = introSeconds + (cur?.duration_seconds ?? 0);
-  const introShare = cur?.duration_seconds ? introSeconds / sourceSeconds : 0;
+  const introGap = introSeconds > 0 ? st?.config.intro_gap_seconds ?? 0 : 0;  // the pause after "The dialogue starts now"
+  const segmentSeconds = cur?.duration_seconds ?? 0;
+  const sourceSeconds = introSeconds + introGap + segmentSeconds;
+  const introShare = segmentSeconds ? introSeconds / sourceSeconds : 0;
+  const segmentStart = segmentSeconds ? (introSeconds + introGap) / sourceSeconds : 0;
+  // The segment's audio ends with a short silence and the chime, which its waveform image (drawn from the speech) lacks.
+  const chimeSeconds = st?.config.chime_seconds ?? 0;
+  const chimeGap = st?.config.chime_gap_seconds ?? 0;
+  const speechSeconds = segmentSeconds - chimeGap - chimeSeconds;
 
   const goTo = (i: number) => {
     if (!st || i < 0 || i >= pages.length) return;
@@ -479,7 +489,7 @@ export default function Player() {
 
   /** Play one protected HLS file (the dialogue introduction or the segment) through the hidden audio element. */
   const playAudio = (url: string) => {
-    setProgress(afterIntro.current ? 0 : introShare);
+    setProgress(afterIntro.current ? 0 : segmentStart);
     const audio = audioRef.current!;
     hlsRef.current?.destroy();
     const failed = (msg: string) => {
@@ -510,6 +520,11 @@ export default function Player() {
     }
   };
 
+  const stopIntroGap = () => {
+    if (introGapRef.current) clearInterval(introGapRef.current);
+    introGapRef.current = null;
+  };
+
   const onEnded = () => {
     if (phaseRef.current !== "playing") return;
     hlsRef.current?.destroy();
@@ -517,7 +532,13 @@ export default function Player() {
     if (afterIntro.current) {  // the introduction finished: now the segment itself
       const next = afterIntro.current;
       afterIntro.current = null;
-      playAudio(next);
+      const began = nowMs();
+      introGapRef.current = setInterval(() => {  // the pause between them, with the playhead moving on through it
+        const waited = (nowMs() - began) / 1000;
+        if (waited < introGap) { setProgress((introSeconds + waited) / sourceSeconds); return; }
+        stopIntroGap();
+        playAudio(next);
+      }, 50);
       return;
     }
     timingRef.current = { chime_end_ms: nowMs() };  // the chime is the last thing in the segment audio
@@ -581,6 +602,7 @@ export default function Player() {
     hlsRef.current?.destroy();
     hlsRef.current = null;
     afterIntro.current = null;
+    stopIntroGap();
     exampleClip.current?.pause();
     exampleClip.current = null;
     if (recRef.current && recRef.current.state !== "inactive") { recRef.current.onstop = null; recRef.current.stop(); }
@@ -682,8 +704,9 @@ export default function Player() {
       {/* Hidden, control-less audio element: no seek bar, no download menu. */}
       <audio ref={audioRef} onEnded={onEnded} controls={false} controlsList="nodownload noplaybackrate" className="hidden"
         onTimeUpdate={(e) => {
+          if (introGapRef.current) return;  // between the introduction and the segment
           const part = e.currentTarget.duration ? e.currentTarget.currentTime / e.currentTarget.duration : 0;
-          setProgress(afterIntro.current ? part * introShare : introShare + part * (1 - introShare));
+          setProgress(afterIntro.current ? part * introShare : segmentStart + part * (1 - segmentStart));
         }} />
       <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan && phase === "idle"} crumb={st.title} section={section} pageNo={idx + 1} pageCount={pages.length}
         timer={timer} title={title} onHelp={() => setHelp(true)} cells={cells}
@@ -734,14 +757,11 @@ export default function Player() {
         <p className="mt-2">Your {st.kind === "mock" ? "test" : "dialogue"} is <b>only scored once you complete it</b>: go to the end and click <b>Finish</b>, then <b>OK</b>.</p>
       </ExamModal>
 
-      {/* Worded as in the online test, with nothing added (client, Round 3). */}
+      {/* Worded as in the online test, with nothing added (client, Round 3); the icon in our brand colour. */}
       <ExamModal open={repeatAsk} onClose={() => setRepeatAsk(false)}
         title={(
           <div className="flex items-center gap-8 border-b border-[var(--x-border)] px-8 py-6">
-            <div className="relative flex size-20 shrink-0 items-center justify-center">
-              <AlertTriangle className="size-9 fill-[#f5a623] text-white" strokeWidth={1.5} />
-              {["left-1 top-1", "right-2 top-2", "left-0 bottom-3", "right-1 bottom-4"].map((pos) => <span key={pos} className={`absolute ${pos} size-1 rounded-full bg-[#f5a623]`} />)}
-            </div>
+            <AlertTriangle aria-hidden className="size-14 shrink-0" style={{ fill: XC.accent, color: XC.onAccent }} strokeWidth={1.5} />
             <h2 className="text-[17px] font-light">Are you sure you want to repeat the segment? Your previous version will be permanently deleted.</h2>
           </div>
         )}
@@ -850,8 +870,9 @@ export default function Player() {
               <MediaPanel stream={stream} cameraIssue={cameraIssue} onCameraRetry={stream ? () => refreshDevices(true) : undefined} onCameraOff={turnCameraOff}
                 recording={phase === "recording"} progress={phase === "playing" ? progress : phase === "recording" || phase === "uploading" ? 1 : 0}
                 waveform={[
-                  ...(introShare > 0 ? [{ src: cur.intro?.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform?part=intro` : null, share: introShare }] : []),
-                  { src: cur.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform` : null, share: 1 - introShare },
+                  ...(introShare > 0 ? [{ src: cur.intro?.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform?part=intro` : null, share: introShare }, { blank: true as const, share: segmentStart - introShare }] : []),
+                  { src: cur.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform` : null, share: speechSeconds > 0 ? speechSeconds / sourceSeconds : 1 - segmentStart },
+                  ...(speechSeconds > 0 ? [{ blank: true as const, share: chimeGap / sourceSeconds }, { src: CHIME_WAVEFORM, share: chimeSeconds / sourceSeconds }] : []),
                 ]} volume={volume} onVolume={setVolume}
                 samplesRef={samplesRef} capacity={(st.config.response_window_seconds * 1000) / SAMPLE_MS} tick={tick}
                 timeLabel={phase === "recording" ? `${mmss(elapsed)} / ${mmss(st.config.response_window_seconds)}` : mmss(sourceSeconds || st.config.response_window_seconds)}>
