@@ -1,8 +1,14 @@
+import importlib.util
+import uuid
+
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from sqlalchemy import event, select
 
 from app.db import engine
-from app.models import ContentStatus, Dialogue, Job, MeaningUnit
+from app.models import ContentStatus, Dialogue, Job, MeaningUnit, MockTest
+from app.settings import BASE_DIR
 
 from .factories import make_course, make_dialogue
 
@@ -110,6 +116,49 @@ def test_bulk_publish(admin_client, db):
     assert hidden.status == ContentStatus.ARCHIVED
     for d in (no_audio, empty, unselected):
         assert d.status == ContentStatus.DRAFT and all(s.mu_status == "ai_draft" for s in d.segments)
+
+
+@pytest.mark.parametrize("bulk", [True, False])
+def test_publishing_dialogues_gives_the_language_a_mock_test(admin_client, db, bulk):
+    a, b, c, hindi = (make_dialogue(db, key=k, lote=lote, status=ContentStatus.DRAFT)
+                      for k, lote in (("a", "fil"), ("b", "fil"), ("c", "fil"), ("h", "hi")))
+
+    def publish(*dialogues):
+        if bulk:
+            r = admin_client.post("/api/admin/dialogues/bulk-publish", json={"ids": [str(d.id) for d in dialogues]})
+            assert r.status_code == 200 and r.json()["published"] == len(dialogues), r.text
+        else:
+            for d in dialogues:
+                r = admin_client.patch(f"/api/admin/dialogues/{d.id}", json={"status": "Published"})
+                assert r.status_code == 200, r.text
+
+    publish(a, hindi)
+    assert admin_client.get("/api/admin/mock-tests").json() == []  # one dialogue is not enough for a mock test
+    publish(b)
+    (m,) = admin_client.get("/api/admin/mock-tests").json()
+    assert (m["key"], m["language"], m["status"], m["published_dialogues"]) == ("full-mock-fil", "fil", "Published", 2)
+    (seen,) = admin_client.get("/api/mock-tests?language=fil").json()
+    assert seen["id"] == m["id"] and seen["ready"]
+
+    # One an admin hid stays hidden, and no second one appears
+    db.get(MockTest, uuid.UUID(m["id"])).status = ContentStatus.ARCHIVED
+    db.commit()
+    publish(c)
+    assert [x["status"] for x in admin_client.get("/api/admin/mock-tests").json()] == ["Archived"]
+
+
+def test_migration_adds_mock_tests_for_dialogues_already_published(db):
+    for key, lote in (("a", "fil"), ("b", "fil"), ("h", "hi")):
+        make_dialogue(db, key=key, lote=lote)
+    path = BASE_DIR / "alembic/versions/20261223_d3f7b1c8a426_mock_test_per_language.py"
+    spec = importlib.util.spec_from_file_location("mock_test_per_language", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    for _ in range(2):  # running it again adds nothing
+        with engine.begin() as conn, Operations.context(MigrationContext.configure(conn)):
+            migration.upgrade()
+    (m,) = db.scalars(select(MockTest)).all()
+    assert (m.key, m.status, m.language_pair.lote.code) == ("full-mock-fil", ContentStatus.PUBLISHED, "fil")
 
 
 def test_mock_tests(admin_client, db):

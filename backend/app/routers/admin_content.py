@@ -17,6 +17,7 @@ from ..models import (ContentStatus, Dialogue, DialogueAttempt, Difficulty, Lang
                       MockTestAttempt, Segment, Topic)
 from ..services import languages, media_ingest
 from ..services.imports.common import valid_url
+from ..services.mock_tests import ensure_mock_tests
 from ..services.plan_access import set_plan_keys
 from ..services.storage import delete_after_commit, get_storage
 from ..settings import scoring_config
@@ -160,6 +161,8 @@ def update_dialogue(dialogue_id: uuid.UUID, body: DialogueIn, db: Session = Depe
         if url != d.intro_source_url or (url and d.intro_media_status not in ("ready", "pending", "processing")):
             d.intro_source_url, d.intro_audio_hash = url, ""
             media_ingest.enqueue_intro(db, d)
+    if body.status == ContentStatus.PUBLISHED:
+        ensure_mock_tests(db, {d.language_pair_id})
     db.commit()
     return get_dialogue(dialogue_id, db)
 
@@ -312,7 +315,7 @@ def bulk_publish(body: BulkPublishIn, db: Session = Depends(get_db), admin: Curr
     dialogues = db.scalars(select(Dialogue).where(Dialogue.id.in_(body.ids))
                            .options(selectinload(Dialogue.segments).selectinload(Segment.meaning_units))
                            .order_by(Dialogue.sort_order, Dialogue.title)).all()
-    published, approved, skipped = [], 0, []
+    published, pairs, approved, skipped = [], set(), 0, []
     for d in dialogues:
         problems = ([f"It is {d.status.value}, not Draft."] if d.status != ContentStatus.DRAFT
                     else publish_problems(d, approving=True))
@@ -325,6 +328,8 @@ def bulk_publish(body: BulkPublishIn, db: Session = Depends(get_db), admin: Curr
         approved += len(drafts)
         d.status = ContentStatus.PUBLISHED
         published.append(d.key)
+        pairs.add(d.language_pair_id)
+    ensure_mock_tests(db, pairs)
     db.commit()
     log.info("bulk publish by %s: %d published, %d segments approved without individual review, %d skipped: %s",
              admin.user.id, len(published), approved, len(skipped), ", ".join(published))
