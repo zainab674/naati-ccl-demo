@@ -15,7 +15,7 @@ segment:
   # attempt). Pressing Start again repeats the segment; only the last attempt's recording is kept and scored.
   # Each repeat is a RepeatEvent. The free repeats and the penalty for further ones are in scoring.yaml.
   max_repeats_per_dialogue: null # null = no limit (client, 2026-12-15); a number caps the repeats per dialogue
-  response_window_seconds: 45 # recording stops automatically after this
+  response_window_seconds: null # null = no time limit on an answer (client, 2026-12-23); a number stops the recording then
   chime_gap_seconds: 0.35     # silence between the segment's last word and the chime, in the packaged audio
   chime_seconds: 0.6          # chime appended to each segment's audio; recording starts when it ends
   intro_gap_seconds: 1        # pause between the dialogue's introduction ("The dialogue starts now") and Segment 1
@@ -29,11 +29,14 @@ camera:
 
 recording:
   max_upload_mb: 15
+  # Not a rule of the test: ends a recording left running by mistake while it is still small enough to be saved.
+  safety_stop_seconds: 600
   allowed_mime_types: ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav"]
 
-# Countdown at the top right of the player, as in the NAATI online test. Display only: the test is not ended when it
-# reaches zero. 0 shows the time used instead of a countdown.
+# Countdown at the top right of the player. Off since 2026-12-23 (client). Display only: the test is not ended when it
+# reaches zero. With show: true, 0 minutes shows the time used instead of a countdown.
 timer:
+  show: false
   practice_minutes: 30
   mock_minutes: 60
 

@@ -97,7 +97,7 @@ export default function AdminStudent() {
                 <Link href={`/admin/attempts/${a.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-slate-50">
                   <span><span className="font-medium">{a.title}</span><span className="ml-2 text-slate-500">{a.kind === "mock" ? "Mock" : "Practice"} · {a.started_at ? fmtDate(a.started_at) : ""}</span></span>
                   <span className="flex items-center gap-2 tabular-nums">
-                    {a.status === "In Progress" ? <Badge tone="amber">In progress</Badge> : a.total_score !== null ? `${a.total_score}/${a.maximum_score}` : <Badge>{a.scoring_status}</Badge>}
+                    {a.status === "In Progress" ? <Badge tone="amber">In progress</Badge> : a.status === "Abandoned" ? <Badge>Not finished</Badge> : a.total_score !== null ? `${a.total_score}/${a.maximum_score}` : <Badge>{a.scoring_status}</Badge>}
                     {a.result && <Badge tone={a.result === "Pass" ? "green" : "red"}>{a.result}</Badge>}
                   </span>
                 </Link>

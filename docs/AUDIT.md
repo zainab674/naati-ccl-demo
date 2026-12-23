@@ -41,7 +41,7 @@ nothing more.
 | 6.2 | One page per segment: instructions, waveform, source audio, record, attempt counter, Start, Finish Attempt | same | browser walk-through; waveform/plays APIs in `test_player.py` | manual (UI), real (API) |
 | 6.3 | Recording starts after the chime; precise timestamps | `onEnded` -> `startRecording`, `timing` stored | timestamps stored: `test_chunked_recording_upload_and_playback`; chime -> record only seen in the browser | manual |
 | 6.4 | Repeat tracked (RepeatEvent) | `attempts.register_play` | `test_play_limits_repeats_and_protected_media` | real |
-| 6.5 | Autosave and resume | `/step`, `state.current`, start returns the in-progress attempt | `test_practice_flow_resume_and_no_answer_leak` | real (API), manual (reload in browser) |
+| 6.5 | Autosave and resume | `/step`, `state.current`, start returns the in-progress mock test (practice starts over since 2026-12-23) | `test_practice_flow_starts_over_and_no_answer_leak` | real (API), manual (reload in browser) |
 | 6.6 | Summary of answered/skipped, then Submit | summary step, `attempts.submit` | `test_submit_marks_skipped_and_queues_scoring`, `test_skip_is_final` | real (API) |
 | 6.7 | HLS encrypted, short-lived signed URLs bound to session; no transcripts during attempt | `routers/media.py`, `services/protection.py`, `attempts.state` | `test_play_limits_repeats_and_protected_media` (session mismatch, tampered signature, key served), `test_media_ingest.py` (real ffmpeg AES-128 packaging) | real |
 | 6.8 | Mock test = 2 dialogues | `start_mock`, `_apply_mock` | `test_mock_test_attempt`, `test_mock_tests` | real |

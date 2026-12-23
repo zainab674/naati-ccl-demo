@@ -10,7 +10,6 @@ def test_activity_log_records_what_the_student_did(client, db):
     client.post("/api/auth/logout")
     login(client, "student@example.com", "student-pass-1")
     attempt = client.post("/api/attempts", json={"dialogue_id": str(d.id)}).json()["id"]
-    client.post("/api/attempts", json={"dialogue_id": str(d.id)})  # resume: not a second "started"
     client.post(f"/api/attempts/{attempt}/submit")
     lesson = course.lessons[0]
     assert client.post(f"/api/lessons/{lesson.id}/complete").status_code == 200

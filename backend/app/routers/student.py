@@ -75,11 +75,13 @@ def attempt_summary(db: Session, ref: svc.AttemptRef, staff: bool = False) -> di
             "started_at": started.isoformat() if started else None, "score_validated": validated}
 
 
-def _my_attempts(db: Session, user_id) -> list[svc.AttemptRef]:
+def _my_attempts(db: Session, user_id, abandoned: bool = False) -> list[svc.AttemptRef]:
+    """abandoned=True (admin views): also the practice attempts the student left unfinished and started over."""
     refs = [svc.AttemptRef("mock", m, list(m.dialogue_attempts)) for m in db.scalars(
         select(MockTestAttempt).where(MockTestAttempt.user_id == user_id))]
     refs += [svc.AttemptRef("practice", None, [d]) for d in db.scalars(
-        select(DialogueAttempt).where(DialogueAttempt.user_id == user_id, DialogueAttempt.mock_test_attempt_id.is_(None)))]
+        select(DialogueAttempt).where(DialogueAttempt.user_id == user_id, DialogueAttempt.mock_test_attempt_id.is_(None)))
+        if abandoned or d.status != AttemptStatus.ABANDONED]
     return sorted(refs, key=lambda r: (r.mock or r.dialogue_attempts[0]).started_at or utcnow(), reverse=True)
 
 
@@ -416,7 +418,7 @@ def results(attempt_id: uuid.UUID, cu: CurrentUser = Depends(current_user), db: 
     from ..services.results import attempt_results
 
     ref = svc.resolve(db, attempt_id, cu.user, allow_admin=True)
-    if ref.status == AttemptStatus.IN_PROGRESS:
+    if ref.status != AttemptStatus.COMPLETED:
         raise HTTPException(409, "This attempt has not been submitted yet")
     payload = attempt_results(db, ref)
     payload["score_validated"] = gate.is_validated(gate.pair_code(ref.dialogue_attempts[0].dialogue.language_pair))

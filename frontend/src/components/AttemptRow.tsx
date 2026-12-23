@@ -5,7 +5,9 @@ import type { AttemptSummary } from "@/lib/student";
 import { Badge } from "./ui";
 
 export function attemptHref(a: AttemptSummary) {
-  return a.status === "In Progress" ? `/attempt/${a.id}` : `/results/${a.id}`;
+  if (a.status !== "In Progress") return `/results/${a.id}`;
+  // An unfinished practice is not resumed: its Retry button is on the Mock Test page.
+  return a.kind === "mock" ? `/attempt/${a.id}` : "/mock-tests?mode=dialogue";
 }
 
 export default function AttemptRow({ a }: { a: AttemptSummary }) {

@@ -31,16 +31,26 @@ def test_library_shows_locked_and_free(student_client, db):
     assert {d["title"] for d in student_client.get("/api/dialogues?topic=Legal").json()} == set()
 
 
-def test_practice_flow_resume_and_no_answer_leak(student_client, db):
+def test_practice_flow_starts_over_and_no_answer_leak(student_client, db):
     d = make_dialogue(db, is_free=True, segments=2)
     r = student_client.post("/api/attempts", json={"dialogue_id": str(d.id)}).json()
     assert r["kind"] == "practice"
+    student_client.post(f"/api/attempts/{r['id']}/step", json={"step": "segment"})
     again = student_client.post("/api/attempts", json={"dialogue_id": str(d.id)}).json()
-    assert again["id"] == r["id"]  # resumes instead of starting a second attempt
+    assert again["id"] != r["id"]  # left unfinished: Retry starts from the beginning
+    old = student_client.get(f"/api/attempts/{r['id']}/state").json()
+    assert old["status"] == "Abandoned"
+    assert student_client.post(f"/api/attempts/{r['id']}/submit").status_code == 409
+    assert student_client.get(f"/api/attempts/{r['id']}/results").status_code == 409
+    assert [a["id"] for a in student_client.get("/api/attempts").json()] == [again["id"]]
+    dash = student_client.get("/api/dashboard").json()
+    assert [a["id"] for a in dash["unfinished"]] == [again["id"]] and dash["recent"] == []
+    r = again
 
     st = student_client.get(f"/api/attempts/{r['id']}/state").json()
     assert st["step"] == "info1" and len(st["dialogues"][0]["segments"]) == 2
     text = str(st)
+    assert st["config"]["show_timer"] is False and st["config"]["response_window_seconds"] is None  # no timer, no limit
     assert "Source transcript" not in text and "Meaning" not in text and "Reference" not in text
 
     student_client.post(f"/api/attempts/{r['id']}/step", json={"step": "segment"})

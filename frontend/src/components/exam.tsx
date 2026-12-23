@@ -74,7 +74,7 @@ function examColor(el: Element | null, name: string, fallback: string) {
 export type FooterCell = { state: "done" | "current" | "todo" };
 
 export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, pageCount, timer, title, onHelp, cells, onPrev, onNext, onExit, prevDisabled, nextDisabled, finish, overlay, children }: {
-  user: { name: string; email: string } | null; upgrade?: boolean; crumb: string; section?: string; pageNo: number; pageCount: number; timer: ReactNode;
+  user: { name: string; email: string } | null; upgrade?: boolean; crumb: string; section?: string; pageNo: number; pageCount: number; timer?: ReactNode;
   title: string; onHelp: () => void; cells: FooterCell[]; onPrev?: () => void; onNext?: () => void; prevDisabled?: boolean;
   nextDisabled?: boolean; onExit?: () => void; finish?: { onClick: () => void; disabled?: boolean }; overlay?: ReactNode; children: ReactNode;
 }) {
@@ -143,7 +143,7 @@ export function ExamFrame({ user, upgrade, crumb, section = "Dialogue", pageNo, 
               <div className="h-full rounded-full" style={{ width: `${(100 * pageNo) / pageCount}%`, background: v("strip") }} />
             </div>
           </div>
-          <div className="flex items-center gap-1.5 font-semibold tabular-nums"><Timer className="size-4" /> {timer}</div>
+          {timer && <div className="flex items-center gap-1.5 font-semibold tabular-nums"><Timer className="size-4" /> {timer}</div>}
         </div>
       </div>
       <div className="flex h-[50px] shrink-0 items-center justify-between px-4 sm:px-10 short:h-10" style={{ borderBottom: `1px solid ${v("border")}` }}>

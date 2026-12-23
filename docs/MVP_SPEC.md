@@ -50,7 +50,7 @@ Must mirror the official NAATI practice test flow (assessmentq):
 - Information 2 is an example segment: Start, speak after the sound, Finish attempt, Play back.
 - Repeat rule as in the NAATI test: Finish attempt, then Start again; one segment repeat per dialogue without
   penalty (config); only the last attempt's recording is kept and scored. Repeat use tracked (RepeatEvent).
-- Progress auto-saved; student can resume an unfinished attempt.
+- Progress auto-saved; student can resume an unfinished mock test. Practice dialogues always start over (client, 2026-12-23).
 - Final page: summary of answered and skipped segments, then Submit.
 - Audio protection from the demo stays: segmented/encrypted HLS, short-lived signed URLs bound to the session,
   dialogue transcripts/answer keys never sent to the client during an attempt.

@@ -90,11 +90,12 @@ def _new_dialogue_attempt(db: Session, user: User, dialogue: Dialogue, mock_atte
 
 
 def start_practice(db: Session, user: User, dialogue: Dialogue) -> AttemptRef:
-    existing = db.scalar(select(DialogueAttempt).where(
-        DialogueAttempt.user_id == user.id, DialogueAttempt.dialogue_id == dialogue.id,
-        DialogueAttempt.mock_test_attempt_id.is_(None), DialogueAttempt.status == AttemptStatus.IN_PROGRESS))
-    if existing:
-        return AttemptRef("practice", None, [existing])
+    """Practice always starts from the beginning (client, 2026-12-23): an unfinished attempt is set aside, not resumed."""
+    db.execute(select(User.id).where(User.id == user.id).with_for_update())  # one start at a time per student
+    for unfinished in db.scalars(select(DialogueAttempt).where(
+            DialogueAttempt.user_id == user.id, DialogueAttempt.dialogue_id == dialogue.id,
+            DialogueAttempt.mock_test_attempt_id.is_(None), DialogueAttempt.status == AttemptStatus.IN_PROGRESS)):
+        unfinished.status = AttemptStatus.ABANDONED
     da = _new_dialogue_attempt(db, user, dialogue)
     activity.record(db, user, "attempt_started", f"Started practice dialogue: {dialogue.title}", attempt_id=da.id)
     db.commit()
@@ -216,11 +217,13 @@ def state(ref: AttemptRef) -> dict:
         "current": current,
         # Seconds spent in the player so far, across every sitting of this attempt.
         "elapsed_seconds": ref.active_seconds,
-        "config": {"time_limit_minutes": timer.get("mock_minutes" if ref.mock else "practice_minutes", 0),
+        "config": {"show_timer": bool(timer.get("show", True)),
+                   "time_limit_minutes": timer.get("mock_minutes" if ref.mock else "practice_minutes", 0),
                    "max_repeats_per_dialogue": seg_cfg.get("max_repeats_per_dialogue"),
                    "free_repeats_per_dialogue": scoring_config().get("free_repeats_per_dialogue", 0),
                    "repeat_penalty": scoring_config()["penalties"].get("repeat", 0),
-                   "response_window_seconds": seg_cfg["response_window_seconds"],
+                   "response_window_seconds": seg_cfg.get("response_window_seconds"),  # None: no limit
+                   "safety_stop_seconds": cfg["recording"].get("safety_stop_seconds", 600),
                    "chime_seconds": seg_cfg.get("chime_seconds", 0.6),
                    "chime_gap_seconds": seg_cfg.get("chime_gap_seconds", 0.35),
                    "intro_gap_seconds": seg_cfg.get("intro_gap_seconds", 1), "camera": cfg.get("camera", {}),

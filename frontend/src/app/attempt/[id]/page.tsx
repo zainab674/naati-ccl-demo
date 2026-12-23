@@ -40,9 +40,9 @@ type State = {
   current: { dialogue_attempt_id: string; segment_attempt_id: string } | null;
   elapsed_seconds: number;
   config: {
-    time_limit_minutes: number;
+    show_timer: boolean; time_limit_minutes: number;
     max_repeats_per_dialogue: number | null; free_repeats_per_dialogue: number; repeat_penalty: number;
-    response_window_seconds: number; chime_seconds: number; chime_gap_seconds: number; intro_gap_seconds: number;
+    response_window_seconds: number | null; safety_stop_seconds: number; chime_seconds: number; chime_gap_seconds: number; intro_gap_seconds: number;
     camera: { preview?: boolean; required?: boolean; example_record_seconds?: number };
     information_1: string; information_1_practice: string; information_2: string; max_upload_mb: number;
   };
@@ -51,6 +51,7 @@ type State = {
 type Page = { kind: "info1" } | { kind: "info2" } | { kind: "segment"; d: number; s: number } | { kind: "summary" };
 type Phase = "idle" | "loading" | "playing" | "recording" | "uploading";
 
+const WAVE_SECONDS = 45; // how much of a recording the live trace shows at once; longer answers scroll
 const SAMPLE_MS = 50; // one mic-level sample every 50 ms for the live trace
 const BRAND = "var(--color-brand-600)";
 // Example segment on the equipment check: spoken sentence + chime (built by backend/scripts/make_example_segment.py).
@@ -186,6 +187,7 @@ export default function Player() {
     api<State>(`/attempts/${id}/state`).then((s) => {
       setSt(s);
       setClock(s.elapsed_seconds ?? 0);
+      if (s.status === "Abandoned") { router.replace("/mock-tests"); return; }  // an old link to a practice since started over
       if (s.status !== "In Progress") { setSubmitted(true); return; }
       // After a reload the equipment check runs again (the browser asks for the microphone again).
       setIdx(s.step === "info1" ? 0 : 1);
@@ -564,7 +566,7 @@ export default function Player() {
     rec.start(3000);  // a chunk every 3 s, uploaded while the student is still speaking
     startMeter(s, (l) => { if (l > 0.18 && !timingRef.current.speech_start_ms) timingRef.current.speech_start_ms = nowMs(); });
     setPhase("recording");
-    startTimer(st.config.response_window_seconds, () => finishAttempt());
+    startTimer(st.config.response_window_seconds ?? st.config.safety_stop_seconds, () => finishAttempt());
   };
 
   const finishAttempt = () => {
@@ -668,6 +670,7 @@ export default function Player() {
   // Listening, answering or saving the answer. If saving failed the student may move on (or press Retry saving).
   const nextLocked = phase === "loading" || phase === "playing" || phase === "recording" || (phase === "uploading" && !error);
   const canStart = !!cur && !cur.skipped && phase === "idle" && (cur.attempts === 0 || canRepeat);
+  const answerLimit = st.config.response_window_seconds;  // null: no time limit on an answer
   const limit = (st.config.time_limit_minutes ?? 0) * 60;
   const timer = clock === null ? "--:--:--" : limit > 0 && clock > limit ? `+${hhmmss(clock - limit)}` : hhmmss(limit > 0 ? limit - clock : clock);  // "+": over the time limit
 
@@ -709,7 +712,7 @@ export default function Player() {
           setProgress(afterIntro.current ? part * introShare : segmentStart + part * (1 - segmentStart));
         }} />
       <ExamFrame user={me ? { name: me.name, email: me.email } : null} upgrade={!!me && me.role === "student" && !me.has_active_plan && phase === "idle"} crumb={st.title} section={section} pageNo={idx + 1} pageCount={pages.length}
-        timer={timer} title={title} onHelp={() => setHelp(true)} cells={cells}
+        timer={st.config.show_timer ? timer : undefined} title={title} onHelp={() => setHelp(true)} cells={cells}
         onPrev={idx > 0 ? () => leave(() => goTo(idx - 1)) : undefined}
         onNext={page.kind !== "summary" ? () => leave(next) : undefined} nextDisabled={nextLocked}
         onExit={() => setExitAsk(true)}
@@ -874,8 +877,8 @@ export default function Player() {
                   { src: cur.has_waveform ? `/api/attempts/${id}/segments/${cur.segment_attempt_id}/waveform` : null, share: speechSeconds > 0 ? speechSeconds / sourceSeconds : 1 - segmentStart },
                   ...(speechSeconds > 0 ? [{ blank: true as const, share: chimeGap / sourceSeconds }, { src: CHIME_WAVEFORM, share: chimeSeconds / sourceSeconds }] : []),
                 ]} volume={volume} onVolume={setVolume}
-                samplesRef={samplesRef} capacity={(st.config.response_window_seconds * 1000) / SAMPLE_MS} tick={tick}
-                timeLabel={phase === "recording" ? `${mmss(elapsed)} / ${mmss(st.config.response_window_seconds)}` : mmss(sourceSeconds || st.config.response_window_seconds)}>
+                samplesRef={samplesRef} capacity={((answerLimit ?? WAVE_SECONDS) * 1000) / SAMPLE_MS} tick={tick}
+                timeLabel={phase === "recording" ? `${mmss(elapsed)}${answerLimit ? ` / ${mmss(answerLimit)}` : ""}` : mmss(sourceSeconds)}>
                 <span className="mr-2 text-[13px]" style={{ color: XC.muted }}>Attempts: {cur.attempts}</span>
                 {phase === "loading" && <Loader2 className="size-5 animate-spin text-slate-400" />}
                 {(phase === "playing" || phase === "recording") && <FinishButton onClick={finishAttempt} disabled={phase !== "recording"} />}

@@ -154,7 +154,9 @@ function ActivityRow({ a, starting, onStart }: { a: Activity; starting: boolean;
       </div>
       <div className="flex flex-col gap-1.5">
         {a.locked ? <LinkButton href="/pricing" variant="secondary">{unlockLabel(a.plans)}</LinkButton>
-          : a.inProgressId ? <LinkButton href={`/attempt/${a.inProgressId}`}><RotateCcw className="size-4" /> Continue</LinkButton>
+          // An unfinished mock test goes on with the same two dialogues; an unfinished practice always starts over (client).
+          : a.inProgressId && "mock_test_id" in a.body ? <LinkButton href={`/attempt/${a.inProgressId}`}><RotateCcw className="size-4" /> Continue</LinkButton>
+          : a.inProgressId ? <Button loading={starting} onClick={onStart}><RotateCcw className="size-4" /> Retry</Button>
           : a.status === "completed" && a.lastAttemptId ? <>
             <LinkButton href={`/results/${a.lastAttemptId}`}>Review Performance</LinkButton>
             <Button variant="ghost" size="sm" loading={starting} onClick={onStart}>{"mock_test_id" in a.body ? "New mock test" : "Practise again"}</Button>
